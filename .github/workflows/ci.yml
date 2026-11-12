@@ -1,13 +1,5 @@
 name: CI
 
-# Nothing ran the test suite before this workflow existed, so a regression could
-# reach main with every check green simply because there were no checks. This runs
-# the backend build, vet and tests, the frontend type-check, build and tests, the compose
-# guards, and the language check.
-#
-# CGO is disabled to match the released image: the Dockerfile builds with
-# CGO_ENABLED=0. The suite needs no database — the integration tests that use one skip
-# themselves unless DATABASE_URL is set.
 on:
   push:
     branches: [main]
@@ -39,6 +31,10 @@ jobs:
         working-directory: backend
         run: go test ./...
 
+      - name: Vulnerability scan (govulncheck)
+        working-directory: backend
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
   frontend:
     runs-on: ubuntu-latest
     steps:
@@ -54,7 +50,6 @@ jobs:
         working-directory: frontend
         run: npm ci
 
-      # `npm run build` runs the type-check and the production build together.
       - name: Type-check and build
         working-directory: frontend
         run: npm run build
@@ -63,15 +58,29 @@ jobs:
         working-directory: frontend
         run: npm test
 
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t senddock:ci .
+
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: senddock:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          vuln-type: os,library
+          severity: CRITICAL,HIGH
+
   compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      # A compose file that fills in a default for POSTGRES_PASSWORD starts a database
-      # with a password anyone can read, which is how docker-compose.prod.yml used to
-      # resolve its DSN to senddock:senddock. Each production compose has to refuse to
-      # interpolate without it and to interoperate once it is provided.
       - name: The production composes require POSTGRES_PASSWORD
         run: |
           set -euo pipefail
@@ -86,8 +95,6 @@ jobs:
             POSTGRES_PASSWORD=probe docker compose -f "$file" config >/dev/null
           done
 
-      # The same trap one step earlier: an example env whose required values are
-      # placeholders boots a stack on a password published in the repository.
       - name: The example env ships no secret
         run: |
           set -euo pipefail
@@ -104,9 +111,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The repository ships in English. A file mixing two languages is unreadable in
-      # review and cannot be translated later without guessing which half is current, so
-      # the rule is checked rather than trusted. It also runs locally:
-      #   scripts/check-language.sh
       - name: Everything tracked is in English
         run: scripts/check-language.sh

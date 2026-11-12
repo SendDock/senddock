@@ -1,6 +1,6 @@
 module github.com/senddock/senddock
 
-go 1.25.7
+go 1.27.5
 
 require (
 	github.com/PuerkitoBio/goquery v1.12.0
@@ -14,7 +14,7 @@ require (
 	github.com/redis/go-redis/v9 v9.18.0
 	github.com/sqlc-dev/pqtype v0.3.0
 	github.com/vanng822/go-premailer v1.33.0
-	golang.org/x/crypto v0.54.0
+	golang.org/x/crypto v0.61.0
 )
 
 require (
@@ -44,7 +44,7 @@ require (
 	github.com/ssor/bom v0.0.0-20170718123548-6386211fdfcf // indirect
 	github.com/vanng822/css v1.0.1 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
-	golang.org/x/net v0.57.0 // indirect
-	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 )

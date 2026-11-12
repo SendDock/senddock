@@ -5,9 +5,7 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-FROM golang:1.25-alpine AS backend
-# Version stamped into the binary so /version reports the released tag.
-# Injected from the release tag in CI; defaults to "dev" for local builds.
+FROM golang:1.27-alpine AS backend
 ARG VERSION=dev
 RUN apk add --no-cache git
 WORKDIR /app/backend
@@ -20,7 +18,7 @@ RUN CGO_ENABLED=0 go build \
     -o /senddock cmd/server/main.go
 RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
 
-FROM alpine:3.20
+FROM alpine:3.22
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 COPY --from=backend /senddock .
