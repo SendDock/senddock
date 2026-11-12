@@ -1,0 +1,5 @@
+Contact: https://github.com/SendDock/senddock/security/advisories/new
+Contact: mailto:security@senddock.dev
+Policy: https://github.com/SendDock/senddock/blob/main/SECURITY.md
+Preferred-Languages: en, es
+Expires: 2027-12-31T23:59:59.000Z

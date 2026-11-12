@@ -287,6 +287,8 @@ func (a *App) Run(ctx context.Context) error {
 
 	rootMux := http.NewServeMux()
 	rootMux.HandleFunc("GET /health", a.healthHandler)
+	rootMux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	rootMux.HandleFunc("GET /security.txt", serveSecurityTxt)
 	rootMux.Handle("GET /metrics", metrics.Handler())
 	rootMux.Handle("/", wrapped)
 
@@ -331,6 +333,18 @@ func (a *App) healthHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	json.NewEncoder(w).Encode(map[string]any{"status": "ok", "last_db_check_age_s": ageSec})
+}
+
+const securityTxtBody = "Contact: https://github.com/SendDock/senddock/security/advisories/new\n" +
+	"Contact: mailto:security@senddock.dev\n" +
+	"Policy: https://github.com/SendDock/senddock/blob/main/SECURITY.md\n" +
+	"Preferred-Languages: en, es\n" +
+	"Expires: 2027-12-31T23:59:59.000Z\n"
+
+func serveSecurityTxt(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write([]byte(securityTxtBody))
 }
 
 func (a *App) startDBHealthMonitor(ctx context.Context) {
@@ -448,6 +462,8 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	authMW := a.authMiddleware
 	eitherAuth := a.eitherAuth
 
+	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	mux.HandleFunc("GET /security.txt", serveSecurityTxt)
 	mux.HandleFunc("GET /api/v1/setup/status", setupHandler.Status)
 	mux.HandleFunc("POST /api/v1/setup", setupHandler.Setup)
 
