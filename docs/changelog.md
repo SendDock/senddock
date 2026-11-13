@@ -16,6 +16,10 @@ Pre-1.0 minor releases may contain breaking changes — check the version's note
 
 ## [Unreleased]
 
+### Added
+
+- **Supply-chain scanning and security disclosure policy ([#99](https://github.com/SendDock/senddock/issues/99)).** Added `SECURITY.md`, RFC 9116 `/.well-known/security.txt` (served by the binary and the docs site), weekly Dependabot checks across Go modules, npm, Docker and GitHub Actions, `govulncheck` in CI, and Trivy container image scanning for `HIGH` and `CRITICAL` vulnerabilities.
+
 ### Fixed
 
 - **The Dokploy page said the template was still waiting for review.** [PR #821](https://github.com/Dokploy/templates/pull/821) merged on 2026-07-07 and the template has been installable from the panel since, but the option kept presenting Docker Compose as the only way in and told readers to wait for it. The page now leads with the template, says what Dokploy sets up, and keeps the Compose path for anyone who wants to pin a version or edit the stack by hand. The related gallery entry showed `v0.8.0` while the template pulled `:latest`, because that version is written by hand into the template's metadata and nothing derives it from the image — [Dokploy/templates#1213](https://github.com/Dokploy/templates/pull/1213) switches it to `latest`, which cannot go stale.

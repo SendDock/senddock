@@ -159,7 +159,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 - [x] Prevent campaigns from staying in `sending` when broadcast jobs settle before the campaign link is written — [#124](https://github.com/SendDock/senddock/issues/124) — Core (on `v0.9`)
 
 #### Phase 0.9-B: Supply-chain & outbound network boundary
-- [ ] Supply-chain scanning (Dependabot, `govulncheck`, Trivy image scan) and security disclosure policy (`SECURITY.md`, `security.txt`) — [#99](https://github.com/SendDock/senddock/issues/99) — Core / Pro / SDK
+- [x] Supply-chain scanning (Dependabot, `govulncheck`, Trivy image scan) and security disclosure policy (`SECURITY.md`, `security.txt`) — [#99](https://github.com/SendDock/senddock/issues/99) — Core / Pro / SDK (on `v0.9`)
 - [ ] SSRF protection for user-supplied destinations (webhooks, SMTP, IMAP) at save and dial time, with an audited self-host override — [#97](https://github.com/SendDock/senddock/issues/97) — Core
 
 #### Phase 0.9-C: Isolation & role-capability harness
