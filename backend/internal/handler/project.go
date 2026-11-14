@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/pkg/auth"
@@ -12,6 +13,7 @@ import (
 type ProjectHandler struct {
 	projectService *service.ProjectService
 	Audit          *service.AuditService
+	Guard          *netguard.Policy
 }
 
 func NewProjectHandler(projectService *service.ProjectService) *ProjectHandler {
@@ -206,6 +208,15 @@ func (h *ProjectHandler) UpdateSMTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.Guard != nil {
+		if _, err := h.Guard.ValidateHost(r.Context(), req.SmtpHost); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
+	}
+
 	project, err := h.projectService.UpdateSMTP(r.Context(), projectID, userID, req.SmtpHost, req.SmtpPort, req.SmtpUser, req.SmtpPassword, req.FromName, req.FromEmail, req.SmtpAllowInsecureTls)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -283,6 +294,14 @@ func (h *ProjectHandler) UpdateBounceIMAP(w http.ResponseWriter, r *http.Request
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "host and user are required to enable IMAP"})
 		return
+	}
+	if h.Guard != nil && (req.Enabled || req.Host != "") {
+		if _, err := h.Guard.ValidateHost(r.Context(), req.Host); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 	}
 	project, err := h.projectService.UpdateBounceIMAP(r.Context(), projectID, userID, req.Host, req.Port, req.User, req.Password, req.Folder, req.Enabled)
 	if err != nil {

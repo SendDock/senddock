@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/leader"
 	"github.com/senddock/senddock/internal/metrics"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 )
@@ -23,6 +25,7 @@ type BounceIMAPPoller struct {
 	suppressions *SuppressionService
 	encSecret    string
 	interval     time.Duration
+	guard        *netguard.Policy
 }
 
 func NewBounceIMAPPoller(queries *db.Queries, conn *sql.DB, suppressions *SuppressionService, encSecret string) *BounceIMAPPoller {
@@ -33,6 +36,10 @@ func NewBounceIMAPPoller(queries *db.Queries, conn *sql.DB, suppressions *Suppre
 		encSecret:    encSecret,
 		interval:     5 * time.Minute,
 	}
+}
+
+func (p *BounceIMAPPoller) SetGuard(guard *netguard.Policy) {
+	p.guard = guard
 }
 
 func (p *BounceIMAPPoller) Start(ctx context.Context) {
@@ -96,9 +103,30 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 	}
 
 	addr := fmt.Sprintf("%s:%d", host, port)
-	client, err := imapclient.DialTLS(addr, &imapclient.Options{TLSConfig: &tls.Config{ServerName: host}})
-	if err != nil {
-		return fmt.Errorf("dial: %w", err)
+	var client *imapclient.Client
+	var err error
+	if p.guard != nil {
+		rawConn, dialErr := p.guard.DialContext(ctx, "tcp", addr, 15*time.Second)
+		if dialErr != nil {
+			if errors.Is(dialErr, netguard.ErrPrivateDestination) || errors.Is(dialErr, netguard.ErrInvalidDestination) {
+				slog.Warn("bounce imap poller: connection blocked", "project_id", project.ID, "host", host, "error", dialErr)
+			}
+			return fmt.Errorf("dial: %w", dialErr)
+		}
+		tlsConn := tls.Client(rawConn, &tls.Config{ServerName: host})
+		handshakeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err = tlsConn.HandshakeContext(handshakeCtx)
+		cancel()
+		if err != nil {
+			rawConn.Close()
+			return fmt.Errorf("dial: %w", err)
+		}
+		client = imapclient.New(tlsConn, nil)
+	} else {
+		client, err = imapclient.DialTLS(addr, &imapclient.Options{TLSConfig: &tls.Config{ServerName: host}})
+		if err != nil {
+			return fmt.Errorf("dial: %w", err)
+		}
 	}
 	defer client.Close()
 

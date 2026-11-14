@@ -20,6 +20,7 @@ import (
 	"github.com/senddock/senddock/internal/handler"
 	"github.com/senddock/senddock/internal/metrics"
 	"github.com/senddock/senddock/internal/middleware"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/internal/settings"
 	"github.com/senddock/senddock/internal/webhooks"
@@ -57,6 +58,7 @@ type App struct {
 	watchtower      *service.WatchtowerClient
 	authHandler     *handler.AuthHandler
 	settings        *settings.Provider
+	guard           *netguard.Policy
 
 	server *http.Server
 
@@ -118,14 +120,22 @@ func New(cfg config.Config) (*App, error) {
 		return strings.HasPrefix(a.settings.PublicURL(), "https://") || strings.HasPrefix(cfg.FrontendURL, "https://")
 	})
 
+	a.guard = netguard.NewPolicy(
+		func() bool { return !cfg.IsCloud && a.settings.AllowPrivateDestinations() },
+		netguard.ParseAllowedPorts(cfg.WebhookAllowedPorts),
+	)
+
 	a.webhooks = webhooks.NewService(queries)
+	a.webhooks.SetGuard(a.guard)
 	suppressionService := service.NewSuppressionService(queries)
 	emailService := service.NewEmailService(queries, a.settings, cfg.JWTSecret, redisCache, a.webhooks, suppressionService)
+	emailService.SetGuard(a.guard)
 	a.worker = service.NewCampaignWorker(queries, emailService)
 	a.broadcastWorker = service.NewBroadcastWorker(queries, emailService)
 	a.suppressions = suppressionService
 	a.audit = service.NewAuditService(queries)
 	a.bouncePoller = service.NewBounceIMAPPoller(queries, a.conn, suppressionService, cfg.JWTSecret)
+	a.bouncePoller.SetGuard(a.guard)
 	metrics.RegisterQueueDepth(queries)
 	a.watchtower = service.NewWatchtowerClient(cfg.WatchtowerURL, cfg.WatchtowerToken)
 	if a.watchtower != nil {
@@ -440,13 +450,16 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	trackingHandler := handler.NewTrackingHandler(queries, emailService, a.webhooks)
 
 	projectHandler.Audit = a.audit
+	projectHandler.Guard = a.guard
 	subscriberHandler.Audit = a.audit
 	fieldHandler.Audit = a.audit
 	instanceSettingsHandler.Audit = a.audit
+	instanceSettingsHandler.IsCloud = cfg.IsCloud
 	segmentHandler.Audit = a.audit
 	newsletterHandler.Audit = a.audit
 	subscriberHandler.Newsletters = newsletterService
 	webhookHandler.Audit = a.audit
+	webhookHandler.Guard = a.guard
 	apiKeyHandler.Audit = a.audit
 	emailHandler.Audit = a.audit
 	suppressionHandler.Audit = a.audit

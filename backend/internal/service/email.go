@@ -25,6 +25,7 @@ import (
 	"github.com/senddock/senddock/internal/cache"
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/metrics"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/senddock/senddock/internal/richtext"
 	"github.com/senddock/senddock/internal/webhooks"
 	"github.com/google/uuid"
@@ -91,11 +92,16 @@ type EmailService struct {
 	hooks        WebhookDispatcher
 	suppressions *SuppressionService
 	segments     *SegmentService
+	guard        *netguard.Policy
 	deliverFn    func(host, addr, user, pass, from, to string, msg []byte, implicitTLS bool, connectTimeout, sessionTimeout time.Duration, allowInsecureTLS bool) error
 }
 
 func (s *EmailService) SetSegmentService(seg *SegmentService) {
 	s.segments = seg
+}
+
+func (s *EmailService) SetGuard(guard *netguard.Policy) {
+	s.guard = guard
 }
 
 func NewEmailService(queries *db.Queries, settings PublicURLProvider, encSecret string, redis *cache.Redis, hooks WebhookDispatcher, suppressions *SuppressionService) *EmailService {
@@ -1223,7 +1229,7 @@ func (s *EmailService) sendSMTPWithTimeouts(project db.Project, to, subject stri
 	if s.deliverFn != nil {
 		return s.deliverFn(host, addr, user, pass, fromEmail, to, msg, port == 465, connectTimeout, sessionTimeout, project.SmtpAllowInsecureTls)
 	}
-	return deliverSMTP(host, addr, user, pass, fromEmail, to, msg, port == 465, connectTimeout, sessionTimeout, project.SmtpAllowInsecureTls)
+	return deliverSMTP(context.Background(), s.guard, project.ID, host, addr, user, pass, fromEmail, to, msg, port == 465, connectTimeout, sessionTimeout, project.SmtpAllowInsecureTls)
 }
 
 func smtpTLSConfig(host string, allowInsecureTLS bool) *tls.Config {
@@ -1270,12 +1276,17 @@ func buildMIME(from, to, subject, unsubscribeURL string, parts bodyParts) []byte
 
 	var message strings.Builder
 	message.WriteString(headers)
-	message.WriteString("\r\n")
-	message.WriteString("--" + boundary + "\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n")
+	message.WriteString("\r\n--")
+	message.WriteString(boundary)
+	message.WriteString("\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n")
 	message.WriteString(parts.text)
-	message.WriteString("\r\n--" + boundary + "\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n")
+	message.WriteString("\r\n--")
+	message.WriteString(boundary)
+	message.WriteString("\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n")
 	message.WriteString(parts.html)
-	message.WriteString("\r\n--" + boundary + "--\r\n")
+	message.WriteString("\r\n--")
+	message.WriteString(boundary)
+	message.WriteString("--\r\n")
 
 	return []byte(message.String())
 }
@@ -1319,22 +1330,49 @@ func wrapDialError(addr string, connectTimeout time.Duration, err error) error {
 	return fmt.Errorf("smtp connection failed: %w", err)
 }
 
-func deliverSMTP(host, addr, user, pass, from, to string, msg []byte, implicitTLS bool, connectTimeout, sessionTimeout time.Duration, allowInsecureTLS bool) error {
+func deliverSMTP(ctx context.Context, guard *netguard.Policy, projectID uuid.UUID, host, addr, user, pass, from, to string, msg []byte, implicitTLS bool, connectTimeout, sessionTimeout time.Duration, allowInsecureTLS bool) error {
 	tlsConfig := smtpTLSConfig(host, allowInsecureTLS)
-	dialer := &net.Dialer{Timeout: connectTimeout}
 
 	var conn net.Conn
 	var err error
-	if implicitTLS {
-		conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
-	} else {
-		conn, err = dialer.Dial("tcp", addr)
-	}
-	if err != nil {
-		if isCertificateError(err) {
-			return certificateError(host, allowInsecureTLS, err)
+	if guard != nil {
+		rawConn, dialErr := guard.DialContext(ctx, "tcp", addr, connectTimeout)
+		if dialErr != nil {
+			if errors.Is(dialErr, netguard.ErrPrivateDestination) || errors.Is(dialErr, netguard.ErrInvalidDestination) {
+				slog.Warn("smtp: delivery blocked", "project_id", projectID, "host", host, "error", dialErr)
+				return dialErr
+			}
+			return wrapDialError(addr, connectTimeout, dialErr)
 		}
-		return wrapDialError(addr, connectTimeout, err)
+		if implicitTLS {
+			tlsConn := tls.Client(rawConn, tlsConfig)
+			handshakeCtx, cancel := context.WithTimeout(ctx, connectTimeout)
+			err = tlsConn.HandshakeContext(handshakeCtx)
+			cancel()
+			if err != nil {
+				rawConn.Close()
+				if isCertificateError(err) {
+					return certificateError(host, allowInsecureTLS, err)
+				}
+				return wrapDialError(addr, connectTimeout, err)
+			}
+			conn = tlsConn
+		} else {
+			conn = rawConn
+		}
+	} else {
+		dialer := &net.Dialer{Timeout: connectTimeout}
+		if implicitTLS {
+			conn, err = tls.DialWithDialer(dialer, "tcp", addr, tlsConfig)
+		} else {
+			conn, err = dialer.Dial("tcp", addr)
+		}
+		if err != nil {
+			if isCertificateError(err) {
+				return certificateError(host, allowInsecureTLS, err)
+			}
+			return wrapDialError(addr, connectTimeout, err)
+		}
 	}
 	defer conn.Close()
 
@@ -1482,7 +1520,9 @@ func normalizeColumns(body string) string {
 		var sb strings.Builder
 		sb.WriteString(`<table role="presentation" cellpadding="0" cellspacing="0"`)
 		if s := strings.TrimSpace(wrapperStyle); s != "" {
-			sb.WriteString(` style="` + s + `"`)
+			sb.WriteString(` style="`)
+			sb.WriteString(s)
+			sb.WriteByte('"')
 		}
 		sb.WriteString("><tr>")
 
@@ -1492,7 +1532,9 @@ func normalizeColumns(body string) string {
 			style = strings.ReplaceAll(style, "display:table-cell;", "")
 			sb.WriteString("<td")
 			if s := strings.TrimSpace(style); s != "" {
-				sb.WriteString(` style="` + s + `"`)
+				sb.WriteString(` style="`)
+				sb.WriteString(s)
+				sb.WriteByte('"')
 			}
 			sb.WriteString(">")
 			if inner, err := cell.Html(); err == nil {

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/pkg/auth"
@@ -29,6 +30,7 @@ type WebhookHandler struct {
 	webhookService *service.WebhookService
 	projectService *service.ProjectService
 	Audit          *service.AuditService
+	Guard          *netguard.Policy
 }
 
 func NewWebhookHandler(webhookService *service.WebhookService, projectService *service.ProjectService) *WebhookHandler {
@@ -106,7 +108,12 @@ func (h *WebhookHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := validateWebhookURL(req.URL); err != nil {
+	if h.Guard != nil {
+		if err := h.Guard.ValidateWebhookURL(r.Context(), req.URL); err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else if err := validateWebhookURL(req.URL); err != nil {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
