@@ -17,8 +17,9 @@ type Config struct {
 	IsCloud            bool
 	RateLimitPerMinute int64
 	WatchtowerURL      string
-	WatchtowerToken    string
-	TemplateLibraryURL string
+	WatchtowerToken     string
+	TemplateLibraryURL  string
+	WebhookAllowedPorts string
 }
 
 func Load() Config {
@@ -40,8 +41,9 @@ func Load() Config {
 		IsCloud:            isCloud,
 		RateLimitPerMinute: getEnvInt64("RATE_LIMIT_PER_MINUTE", 600),
 		WatchtowerURL:      strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_URL", "")),
-		WatchtowerToken:    strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
-		TemplateLibraryURL: strings.TrimSpace(getEnv("TEMPLATE_LIBRARY_URL", "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json")),
+		WatchtowerToken:     strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
+		TemplateLibraryURL:  strings.TrimSpace(getEnv("TEMPLATE_LIBRARY_URL", "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json")),
+		WebhookAllowedPorts: strings.TrimSpace(getEnv("WEBHOOK_ALLOWED_PORTS", "80,443")),
 	}
 }
 
