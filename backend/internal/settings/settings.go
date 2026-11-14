@@ -45,6 +45,7 @@ func normalizePublicURL(raw string) (string, error) {
 type Settings struct {
 	PublicURL                 string
 	SessionIdleTimeoutMinutes int
+	AllowPrivateDestinations  bool
 }
 
 type Cipher interface {
@@ -141,6 +142,7 @@ func (p *Provider) store(row db.InstanceSetting) {
 	p.cached = Settings{
 		PublicURL:                 row.PublicUrl,
 		SessionIdleTimeoutMinutes: int(row.SessionIdleTimeoutMinutes),
+		AllowPrivateDestinations:  row.AllowPrivateDestinations,
 	}
 	p.licenseKey = key
 }
@@ -208,6 +210,10 @@ func (p *Provider) SessionIdleTimeoutMinutes() int {
 	return p.Current().SessionIdleTimeoutMinutes
 }
 
+func (p *Provider) AllowPrivateDestinations() bool {
+	return p.Current().AllowPrivateDestinations
+}
+
 func (p *Provider) Update(ctx context.Context, next Settings) (Settings, error) {
 	if next.SessionIdleTimeoutMinutes < MinSessionIdleTimeoutMinutes || next.SessionIdleTimeoutMinutes > MaxSessionIdleTimeoutMinutes {
 		return Settings{}, ErrInvalidIdleTimeout
@@ -221,6 +227,7 @@ func (p *Provider) Update(ctx context.Context, next Settings) (Settings, error) 
 	row, err := p.queries.UpdateInstanceSettings(ctx, db.UpdateInstanceSettingsParams{
 		PublicUrl:                 publicURL,
 		SessionIdleTimeoutMinutes: int32(next.SessionIdleTimeoutMinutes),
+		AllowPrivateDestinations:  next.AllowPrivateDestinations,
 	})
 	if err != nil {
 		return Settings{}, err

@@ -5,6 +5,7 @@ SELECT * FROM instance_settings WHERE id = true;
 UPDATE instance_settings SET
     public_url = $1,
     session_idle_timeout_minutes = $2,
+    allow_private_destinations = $3,
     updated_at = NOW()
 WHERE id = true
 RETURNING *;

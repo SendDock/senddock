@@ -120,6 +120,7 @@ type InstanceSetting struct {
 	SessionIdleTimeoutMinutes int32
 	UpdatedAt                 time.Time
 	LicenseKeyEncrypted       string
+	AllowPrivateDestinations  bool
 }
 
 type Newsletter struct {
