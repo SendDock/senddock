@@ -90,7 +90,15 @@ If the diagnostic shows everything BLOCKED (or only `25` open with no banner), t
 
    ::: warning Both flags, and credentials you make up
    Started without those flags, Mailpit does not advertise `AUTH` and answers the command with `502 Command not implemented`, so every send fails with `smtp auth failed`. And SendDock requires a username and password before it sends at all, so leaving them empty stops at "smtp not configured" instead. Fill in both with anything.
+
+   Because Mailpit runs on a private Docker network, you also need **Allow private network destinations** enabled under [Instance settings](/guide/instance-settings#outbound-destinations) on self-hosted instances — private and loopback SMTP hosts are blocked by default to prevent SSRF.
    :::
+
+## Destination validation (SSRF protection)
+
+SendDock resolves and validates your SMTP host when you save SMTP settings and again when opening each TCP connection, pinning the validated IP so DNS rebinding cannot redirect outbound mail to an internal address. Hosts resolving to loopback, RFC 1918 private networks, link-local, or cloud metadata ranges are rejected by default.
+
+If you run an internal relay (Mailpit, Postfix on a Docker or VPN network) on a self-hosted instance, a workspace owner can enable **Allow private network destinations** under [Instance settings](/guide/instance-settings#outbound-destinations). This override is audited and disabled in Cloud mode.
 
 ## Self-hosted mail server — opening extra ports
 

@@ -28,6 +28,12 @@ If the public URL is `localhost`, `127.0.0.1` or `0.0.0.0`, broadcasts to your w
 
 Signs users out after a stretch of inactivity. Enter any whole number of **minutes between 5 and 1440** (24 hours); the default is 120. Lower it on shared or high-sensitivity instances; raise it if constant re-logins get in the way.
 
+## Outbound destinations
+
+By default, SendDock blocks webhooks, SMTP servers, and IMAP bounce mailboxes that resolve to loopback, RFC 1918 private networks, link-local, ULA, multicast, or cloud metadata addresses — both when saving configuration and when dialing.
+
+If your self-hosted installation talks to an internal SMTP relay (such as Mailpit or an internal Postfix host), an internal IMAP server, or a private-network webhook receiver, enable **Allow private network destinations**. Every toggle is recorded in the audit log (`instance.private_destinations.toggled`). This setting is disabled and cannot be turned on in Cloud mode (`CLOUD=true`).
+
 ## Pro license
 
 If you bought Pro or Team, paste the license key you received by email into the **License** section and activate it. SendDock validates it, stores it **encrypted** in the database, and unlocks the paid features **immediately** — the license check re-runs right away, so the new tier takes effect without a container restart. The current plan (Free / Pro / Team) is shown once it's active.

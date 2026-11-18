@@ -62,6 +62,10 @@ The poller logs in over TLS, scans for unread messages, and for each one:
 
 The poller never deletes messages — it only flags matched bounce messages as read.
 
+::: info Destination validation
+Like SMTP and webhooks, the IMAP bounce host is resolved and validated at save time and pinned at dial time. Loopback, private network, link-local, and cloud metadata addresses are blocked by default. On self-hosted instances that poll an internal IMAP server, enable **Allow private network destinations** under [Instance settings](/guide/instance-settings#outbound-destinations).
+:::
+
 ## Where bounces show up
 
 | Where | What you see |

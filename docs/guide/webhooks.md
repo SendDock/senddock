@@ -260,6 +260,17 @@ For testing webhooks against a SendDock running on `localhost`, expose your hand
 
 If you want to inspect what SendDock is sending without writing a handler, point the webhook at [webhook.site](https://webhook.site) — every delivery shows up there with the full payload and headers.
 
+## Destination validation (SSRF protection)
+
+SendDock validates webhook URLs both when you save them and right before each delivery (including after following HTTP redirects):
+
+- Only `http://` and `https://` URLs without embedded credentials (`user:pass@host`) are accepted.
+- Ports are restricted to `80` and `443` by default. Set [`WEBHOOK_ALLOWED_PORTS`](/guide/environment#optional) (comma-separated, e.g. `80,443,8443`) if your receivers listen on other ports.
+- Destinations resolving to loopback (`127.0.0.0/8`, `::1`), private networks (RFC 1918, `fc00::/7`), link-local or cloud metadata ranges (`169.254.0.0/16`, `fe80::/10`), multicast, or unspecified addresses are rejected with `400` at save time and dropped without retrying at delivery time.
+- Resolved IP addresses are pinned when dialing so DNS rebinding cannot redirect a delivery to an internal host.
+
+On self-hosted deployments that deliver webhooks to internal services on a private network, a workspace owner can enable **Allow private network destinations** under [Instance settings](/guide/instance-settings#outbound-destinations). That toggle is recorded in the audit log and is never available in Cloud mode.
+
 ## Licensing
 
 Webhooks are entirely part of Core — the management UI, the CRUD API, the dispatcher, signing and retries are all available for free with no Pro license, on both self-hosted and cloud deployments. There is nothing to unlock.

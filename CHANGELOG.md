@@ -11,6 +11,8 @@ Releases are also published on [GitHub](https://github.com/SendDock/senddock/rel
 
 ### Added
 
+- **SSRF protection for outbound webhooks, SMTP, and IMAP destinations ([#97](https://github.com/SendDock/senddock/issues/97)).** Shared destination validation (`internal/netguard`) now rejects loopback, RFC 1918 private, link-local, ULA, multicast, unspecified, and cloud metadata IP ranges (including IPv4-mapped IPv6) at both save time (`400`) and connection/dial time with IP pinning against DNS rebinding. Webhook URLs also reject embedded credentials, restrict ports to `WEBHOOK_ALLOWED_PORTS` (default `80,443`), and re-validate redirects. Self-hosted owners can opt in to private-network targets via an audited **Allow private network destinations** toggle under **Instance** (disabled in Cloud mode).
+
 - **Supply-chain scanning and security disclosure policy ([#99](https://github.com/SendDock/senddock/issues/99)).** Added `SECURITY.md`, RFC 9116 `/.well-known/security.txt` (served by the binary and the docs site), weekly Dependabot checks across Go modules, npm, Docker and GitHub Actions, `govulncheck` in CI, and Trivy container image scanning for `HIGH` and `CRITICAL` vulnerabilities.
 
 ### Fixed
