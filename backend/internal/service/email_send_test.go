@@ -61,7 +61,8 @@ func (s *captureSMTPServer) handle(conn net.Conn) {
 	reader := bufio.NewReader(conn)
 	writer := bufio.NewWriter(conn)
 	reply := func(line string) {
-		writer.WriteString(line + "\r\n")
+		writer.WriteString(line)
+		writer.WriteString("\r\n")
 		writer.Flush()
 	}
 

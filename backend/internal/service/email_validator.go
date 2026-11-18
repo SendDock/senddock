@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	_ "embed"
+	"log/slog"
 	"net"
 	"net/mail"
 	"os"
@@ -50,6 +51,9 @@ func (v *EmailValidator) loadDisposable(r interface {
 			continue
 		}
 		v.disposable[strings.ToLower(line)] = struct{}{}
+	}
+	if err := scanner.Err(); err != nil {
+		slog.Warn("email_validator: failed reading disposable domains", "error", err)
 	}
 }
 
