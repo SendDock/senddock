@@ -152,12 +152,17 @@ func (h *WorkspaceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WorkspaceHandler) ListProjects(w http.ResponseWriter, r *http.Request) {
-	userID, _, ok := requireUser(w, r)
+	userID, uid, ok := requireUser(w, r)
 	if !ok {
 		return
 	}
 	wid, ok := requireUUID(w, r, "id", "invalid workspace id")
 	if !ok {
+		return
+	}
+
+	if _, err := h.svc.Get(r.Context(), wid, uid); err != nil {
+		writeWorkspaceServiceError(w, err)
 		return
 	}
 

@@ -78,8 +78,10 @@ type updateProjectRequest struct {
 }
 
 func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(auth.UserIDKey).(string)
-	projectID := r.PathValue("id")
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
+		return
+	}
 
 	var req updateProjectRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

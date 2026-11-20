@@ -39,7 +39,8 @@ type App struct {
 	queries *db.Queries
 	cache   *cache.Redis
 
-	mux *http.ServeMux
+	mux    *http.ServeMux
+	routes []string
 
 	authMiddleware   func(http.Handler) http.Handler
 	apiKeyMiddleware func(http.Handler) http.Handler
@@ -203,6 +204,22 @@ func (a *App) corsOrigin() string {
 }
 
 func (a *App) Mux() *http.ServeMux { return a.mux }
+
+func (a *App) RegisteredRoutes() []string {
+	out := make([]string, len(a.routes))
+	copy(out, a.routes)
+	return out
+}
+
+func (a *App) handle(pattern string, h http.Handler) {
+	a.routes = append(a.routes, pattern)
+	a.mux.Handle(pattern, h)
+}
+
+func (a *App) handleFunc(pattern string, fn http.HandlerFunc) {
+	a.routes = append(a.routes, pattern)
+	a.mux.HandleFunc(pattern, fn)
+}
 
 func (a *App) DB() *sql.DB { return a.conn }
 
@@ -471,16 +488,15 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	waitlistHandler := handler.NewWaitlistHandler(subscriberService, emailService)
 	setupHandler := handler.NewSetupHandler(queries, authService, cfg, a.settings)
 
-	mux := a.mux
 	authMW := a.authMiddleware
 	eitherAuth := a.eitherAuth
 
-	mux.HandleFunc("GET /.well-known/security.txt", serveSecurityTxt)
-	mux.HandleFunc("GET /security.txt", serveSecurityTxt)
-	mux.HandleFunc("GET /api/v1/setup/status", setupHandler.Status)
-	mux.HandleFunc("POST /api/v1/setup", setupHandler.Setup)
+	a.handleFunc("GET /.well-known/security.txt", serveSecurityTxt)
+	a.handleFunc("GET /security.txt", serveSecurityTxt)
+	a.handleFunc("GET /api/v1/setup/status", setupHandler.Status)
+	a.handleFunc("POST /api/v1/setup", setupHandler.Setup)
 
-	mux.Handle("GET /api/v1/me", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("GET /api/v1/me", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID := r.Context().Value(auth.UserIDKey).(string)
 		w.Header().Set("Content-Type", "application/json")
 
@@ -506,7 +522,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		})
 	})))
 
-	mux.Handle("POST /api/v1/me/password", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/me/password", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		userID := r.Context().Value(auth.UserIDKey).(string)
 		w.Header().Set("Content-Type", "application/json")
 
@@ -545,7 +561,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		json.NewEncoder(w).Encode(map[string]string{"message": "password updated"})
 	})))
 
-	mux.Handle("POST /api/v1/me/2fa/setup", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/me/2fa/setup", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		uid, err := uuid.Parse(r.Context().Value(auth.UserIDKey).(string))
 		if err != nil {
@@ -566,7 +582,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		})
 	})))
 
-	mux.Handle("POST /api/v1/me/2fa/verify", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/me/2fa/verify", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		uid, err := uuid.Parse(r.Context().Value(auth.UserIDKey).(string))
 		if err != nil {
@@ -590,7 +606,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		json.NewEncoder(w).Encode(map[string]string{"message": "2fa enabled"})
 	})))
 
-	mux.Handle("POST /api/v1/me/2fa/disable", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/me/2fa/disable", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		uid, err := uuid.Parse(r.Context().Value(auth.UserIDKey).(string))
 		if err != nil {
@@ -619,7 +635,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		json.NewEncoder(w).Encode(map[string]string{"message": "2fa disabled"})
 	})))
 
-	mux.Handle("POST /api/v1/me/2fa/recovery-codes", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/me/2fa/recovery-codes", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		uid, err := uuid.Parse(r.Context().Value(auth.UserIDKey).(string))
 		if err != nil {
@@ -644,8 +660,8 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		json.NewEncoder(w).Encode(map[string][]string{"recovery_codes": codes})
 	})))
 
-	mux.HandleFunc("POST /api/v1/auth/login", authHandler.Login)
-	mux.HandleFunc("POST /api/v1/auth/2fa", authHandler.VerifyTwoFactor)
+	a.handleFunc("POST /api/v1/auth/login", authHandler.Login)
+	a.handleFunc("POST /api/v1/auth/2fa", authHandler.VerifyTwoFactor)
 
 	if cfg.IsSelfHosted() {
 		slog.Info("mode: self-hosted (registration via setup screen + admin Create user)")
@@ -653,129 +669,129 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		slog.Info("mode: cloud (signup handled by cloud package)")
 	}
 
-	mux.Handle("POST /api/v1/workspaces", authMW(http.HandlerFunc(workspaceHandler.Create)))
-	mux.Handle("GET /api/v1/workspaces", authMW(http.HandlerFunc(workspaceHandler.List)))
-	mux.Handle("PATCH /api/v1/workspaces/{id}", authMW(http.HandlerFunc(workspaceHandler.Rename)))
-	mux.Handle("DELETE /api/v1/workspaces/{id}", authMW(http.HandlerFunc(workspaceHandler.Delete)))
-	mux.Handle("GET /api/v1/workspaces/{id}/projects", authMW(http.HandlerFunc(workspaceHandler.ListProjects)))
-	mux.Handle("GET /api/v1/workspaces/{id}/members", authMW(http.HandlerFunc(workspaceHandler.ListMembers)))
-	mux.Handle("POST /api/v1/workspaces/{id}/members", authMW(http.HandlerFunc(workspaceHandler.AddMember)))
-	mux.Handle("POST /api/v1/workspaces/{id}/users", authMW(http.HandlerFunc(workspaceHandler.CreateUser)))
-	mux.Handle("PATCH /api/v1/workspaces/{id}/members/{userId}", authMW(http.HandlerFunc(workspaceHandler.UpdateMember)))
-	mux.Handle("DELETE /api/v1/workspaces/{id}/members/{userId}", authMW(http.HandlerFunc(workspaceHandler.RemoveMember)))
+	a.handle("POST /api/v1/workspaces", authMW(http.HandlerFunc(workspaceHandler.Create)))
+	a.handle("GET /api/v1/workspaces", authMW(http.HandlerFunc(workspaceHandler.List)))
+	a.handle("PATCH /api/v1/workspaces/{id}", authMW(http.HandlerFunc(workspaceHandler.Rename)))
+	a.handle("DELETE /api/v1/workspaces/{id}", authMW(http.HandlerFunc(workspaceHandler.Delete)))
+	a.handle("GET /api/v1/workspaces/{id}/projects", authMW(http.HandlerFunc(workspaceHandler.ListProjects)))
+	a.handle("GET /api/v1/workspaces/{id}/members", authMW(http.HandlerFunc(workspaceHandler.ListMembers)))
+	a.handle("POST /api/v1/workspaces/{id}/members", authMW(http.HandlerFunc(workspaceHandler.AddMember)))
+	a.handle("POST /api/v1/workspaces/{id}/users", authMW(http.HandlerFunc(workspaceHandler.CreateUser)))
+	a.handle("PATCH /api/v1/workspaces/{id}/members/{userId}", authMW(http.HandlerFunc(workspaceHandler.UpdateMember)))
+	a.handle("DELETE /api/v1/workspaces/{id}/members/{userId}", authMW(http.HandlerFunc(workspaceHandler.RemoveMember)))
 
-	mux.Handle("POST /api/v1/projects", authMW(http.HandlerFunc(projectHandler.Create)))
-	mux.Handle("GET /api/v1/projects", authMW(http.HandlerFunc(projectHandler.List)))
-	mux.Handle("GET /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Get)))
-	mux.Handle("PUT /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Update)))
-	mux.Handle("DELETE /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Delete)))
-	mux.Handle("PUT /api/v1/projects/{id}/smtp", authMW(http.HandlerFunc(projectHandler.UpdateSMTP)))
-	mux.Handle("PUT /api/v1/projects/{id}/unsubscribe-template", authMW(http.HandlerFunc(projectHandler.UpdateUnsubscribeTemplate)))
-	mux.Handle("GET /api/v1/projects/{id}/bounce-webhook", authMW(http.HandlerFunc(projectHandler.GetBounceWebhook)))
-	mux.Handle("POST /api/v1/projects/{id}/bounce-webhook/rotate", authMW(http.HandlerFunc(projectHandler.RotateBounceToken)))
-	mux.Handle("GET /api/v1/projects/{id}/bounce-imap", authMW(http.HandlerFunc(projectHandler.GetBounceIMAP)))
-	mux.Handle("PUT /api/v1/projects/{id}/bounce-imap", authMW(http.HandlerFunc(projectHandler.UpdateBounceIMAP)))
+	a.handle("POST /api/v1/projects", authMW(http.HandlerFunc(projectHandler.Create)))
+	a.handle("GET /api/v1/projects", authMW(http.HandlerFunc(projectHandler.List)))
+	a.handle("GET /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Get)))
+	a.handle("PUT /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Update)))
+	a.handle("DELETE /api/v1/projects/{id}", authMW(http.HandlerFunc(projectHandler.Delete)))
+	a.handle("PUT /api/v1/projects/{id}/smtp", authMW(http.HandlerFunc(projectHandler.UpdateSMTP)))
+	a.handle("PUT /api/v1/projects/{id}/unsubscribe-template", authMW(http.HandlerFunc(projectHandler.UpdateUnsubscribeTemplate)))
+	a.handle("GET /api/v1/projects/{id}/bounce-webhook", authMW(http.HandlerFunc(projectHandler.GetBounceWebhook)))
+	a.handle("POST /api/v1/projects/{id}/bounce-webhook/rotate", authMW(http.HandlerFunc(projectHandler.RotateBounceToken)))
+	a.handle("GET /api/v1/projects/{id}/bounce-imap", authMW(http.HandlerFunc(projectHandler.GetBounceIMAP)))
+	a.handle("PUT /api/v1/projects/{id}/bounce-imap", authMW(http.HandlerFunc(projectHandler.UpdateBounceIMAP)))
 
 	bounceWebhookHandler := handler.NewBounceWebhookHandler(queries, a.suppressions)
-	mux.HandleFunc("POST /webhooks/bounces/{projectId}", bounceWebhookHandler.Receive)
+	a.handleFunc("POST /webhooks/bounces/{projectId}", bounceWebhookHandler.Receive)
 
 	complaintWebhookHandler := handler.NewComplaintWebhookHandler(queries, a.suppressions)
-	mux.HandleFunc("POST /webhooks/complaints/{projectId}", complaintWebhookHandler.Receive)
+	a.handleFunc("POST /webhooks/complaints/{projectId}", complaintWebhookHandler.Receive)
 
-	mux.Handle("POST /api/v1/projects/{id}/subscribers", authMW(http.HandlerFunc(subscriberHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/subscribers", authMW(http.HandlerFunc(subscriberHandler.List)))
-	mux.Handle("POST /api/v1/projects/{id}/subscribers/bulk", authMW(http.HandlerFunc(subscriberHandler.BulkAction)))
-	mux.Handle("PATCH /api/v1/projects/{id}/subscribers/{subscriberId}", authMW(http.HandlerFunc(subscriberHandler.UpdateStatus)))
-	mux.Handle("DELETE /api/v1/projects/{id}/subscribers/{subscriberId}", authMW(http.HandlerFunc(subscriberHandler.Delete)))
-	mux.Handle("POST /api/v1/projects/{id}/subscribers/import", eitherAuth(http.HandlerFunc(subscriberHandler.Import)))
+	a.handle("POST /api/v1/projects/{id}/subscribers", authMW(http.HandlerFunc(subscriberHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/subscribers", authMW(http.HandlerFunc(subscriberHandler.List)))
+	a.handle("POST /api/v1/projects/{id}/subscribers/bulk", authMW(http.HandlerFunc(subscriberHandler.BulkAction)))
+	a.handle("PATCH /api/v1/projects/{id}/subscribers/{subscriberId}", authMW(http.HandlerFunc(subscriberHandler.UpdateStatus)))
+	a.handle("DELETE /api/v1/projects/{id}/subscribers/{subscriberId}", authMW(http.HandlerFunc(subscriberHandler.Delete)))
+	a.handle("POST /api/v1/projects/{id}/subscribers/import", eitherAuth(http.HandlerFunc(subscriberHandler.Import)))
 
 	if cfg.IsSelfHosted() {
-		mux.Handle("GET /api/v1/instance/settings", authMW(http.HandlerFunc(instanceSettingsHandler.Get)))
-		mux.Handle("PATCH /api/v1/instance/settings", authMW(http.HandlerFunc(instanceSettingsHandler.Update)))
+		a.handle("GET /api/v1/instance/settings", authMW(http.HandlerFunc(instanceSettingsHandler.Get)))
+		a.handle("PATCH /api/v1/instance/settings", authMW(http.HandlerFunc(instanceSettingsHandler.Update)))
 	}
 
-	mux.Handle("POST /api/v1/projects/{id}/fields", authMW(http.HandlerFunc(fieldHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/fields", authMW(http.HandlerFunc(fieldHandler.List)))
-	mux.Handle("PATCH /api/v1/projects/{id}/fields/{fieldId}", authMW(http.HandlerFunc(fieldHandler.Update)))
-	mux.Handle("DELETE /api/v1/projects/{id}/fields/{fieldId}", authMW(http.HandlerFunc(fieldHandler.Delete)))
+	a.handle("POST /api/v1/projects/{id}/fields", authMW(http.HandlerFunc(fieldHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/fields", authMW(http.HandlerFunc(fieldHandler.List)))
+	a.handle("PATCH /api/v1/projects/{id}/fields/{fieldId}", authMW(http.HandlerFunc(fieldHandler.Update)))
+	a.handle("DELETE /api/v1/projects/{id}/fields/{fieldId}", authMW(http.HandlerFunc(fieldHandler.Delete)))
 
-	mux.Handle("GET /api/v1/projects/{id}/tags", authMW(http.HandlerFunc(subscriberHandler.ListTags)))
-	mux.Handle("PUT /api/v1/projects/{id}/subscribers/{subscriberId}/tags", authMW(http.HandlerFunc(subscriberHandler.SetTags)))
+	a.handle("GET /api/v1/projects/{id}/tags", authMW(http.HandlerFunc(subscriberHandler.ListTags)))
+	a.handle("PUT /api/v1/projects/{id}/subscribers/{subscriberId}/tags", authMW(http.HandlerFunc(subscriberHandler.SetTags)))
 
-	mux.Handle("POST /api/v1/projects/{id}/newsletters", authMW(http.HandlerFunc(newsletterHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/newsletters", authMW(http.HandlerFunc(newsletterHandler.List)))
-	mux.Handle("PATCH /api/v1/projects/{id}/newsletters/{newsletterId}", authMW(http.HandlerFunc(newsletterHandler.Update)))
-	mux.Handle("DELETE /api/v1/projects/{id}/newsletters/{newsletterId}", authMW(http.HandlerFunc(newsletterHandler.Delete)))
-	mux.Handle("GET /api/v1/projects/{id}/subscribers/{subscriberId}/newsletters", authMW(http.HandlerFunc(newsletterHandler.ListForSubscriber)))
-	mux.Handle("PUT /api/v1/projects/{id}/subscribers/{subscriberId}/newsletters", authMW(http.HandlerFunc(newsletterHandler.SetForSubscriber)))
-	mux.Handle("POST /api/v1/projects/{id}/segments", authMW(http.HandlerFunc(segmentHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/segments", authMW(http.HandlerFunc(segmentHandler.List)))
-	mux.Handle("POST /api/v1/projects/{id}/segments/preview", authMW(http.HandlerFunc(segmentHandler.Preview)))
-	mux.Handle("PATCH /api/v1/projects/{id}/segments/{segmentId}", authMW(http.HandlerFunc(segmentHandler.Update)))
-	mux.Handle("DELETE /api/v1/projects/{id}/segments/{segmentId}", authMW(http.HandlerFunc(segmentHandler.Delete)))
+	a.handle("POST /api/v1/projects/{id}/newsletters", authMW(http.HandlerFunc(newsletterHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/newsletters", authMW(http.HandlerFunc(newsletterHandler.List)))
+	a.handle("PATCH /api/v1/projects/{id}/newsletters/{newsletterId}", authMW(http.HandlerFunc(newsletterHandler.Update)))
+	a.handle("DELETE /api/v1/projects/{id}/newsletters/{newsletterId}", authMW(http.HandlerFunc(newsletterHandler.Delete)))
+	a.handle("GET /api/v1/projects/{id}/subscribers/{subscriberId}/newsletters", authMW(http.HandlerFunc(newsletterHandler.ListForSubscriber)))
+	a.handle("PUT /api/v1/projects/{id}/subscribers/{subscriberId}/newsletters", authMW(http.HandlerFunc(newsletterHandler.SetForSubscriber)))
+	a.handle("POST /api/v1/projects/{id}/segments", authMW(http.HandlerFunc(segmentHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/segments", authMW(http.HandlerFunc(segmentHandler.List)))
+	a.handle("POST /api/v1/projects/{id}/segments/preview", authMW(http.HandlerFunc(segmentHandler.Preview)))
+	a.handle("PATCH /api/v1/projects/{id}/segments/{segmentId}", authMW(http.HandlerFunc(segmentHandler.Update)))
+	a.handle("DELETE /api/v1/projects/{id}/segments/{segmentId}", authMW(http.HandlerFunc(segmentHandler.Delete)))
 
-	mux.Handle("POST /api/v1/projects/{id}/webhooks", authMW(http.HandlerFunc(webhookHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/webhooks", authMW(http.HandlerFunc(webhookHandler.List)))
-	mux.Handle("GET /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Get)))
-	mux.Handle("PATCH /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Patch)))
-	mux.Handle("DELETE /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Delete)))
-	mux.Handle("GET /api/v1/projects/{id}/webhooks/{webhookId}/deliveries", authMW(http.HandlerFunc(webhookHandler.Deliveries)))
+	a.handle("POST /api/v1/projects/{id}/webhooks", authMW(http.HandlerFunc(webhookHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/webhooks", authMW(http.HandlerFunc(webhookHandler.List)))
+	a.handle("GET /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Get)))
+	a.handle("PATCH /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Patch)))
+	a.handle("DELETE /api/v1/projects/{id}/webhooks/{webhookId}", authMW(http.HandlerFunc(webhookHandler.Delete)))
+	a.handle("GET /api/v1/projects/{id}/webhooks/{webhookId}/deliveries", authMW(http.HandlerFunc(webhookHandler.Deliveries)))
 
-	mux.Handle("GET /api/v1/projects/{id}/suppressions", authMW(http.HandlerFunc(suppressionHandler.List)))
-	mux.Handle("POST /api/v1/projects/{id}/suppressions", authMW(http.HandlerFunc(suppressionHandler.Add)))
-	mux.Handle("DELETE /api/v1/projects/{id}/suppressions/{suppressionId}", authMW(http.HandlerFunc(suppressionHandler.Delete)))
+	a.handle("GET /api/v1/projects/{id}/suppressions", authMW(http.HandlerFunc(suppressionHandler.List)))
+	a.handle("POST /api/v1/projects/{id}/suppressions", authMW(http.HandlerFunc(suppressionHandler.Add)))
+	a.handle("DELETE /api/v1/projects/{id}/suppressions/{suppressionId}", authMW(http.HandlerFunc(suppressionHandler.Delete)))
 
-	mux.Handle("POST /api/v1/projects/{id}/keys", authMW(http.HandlerFunc(apiKeyHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/keys", authMW(http.HandlerFunc(apiKeyHandler.List)))
-	mux.Handle("DELETE /api/v1/projects/{id}/keys/{keyId}", authMW(http.HandlerFunc(apiKeyHandler.Delete)))
+	a.handle("POST /api/v1/projects/{id}/keys", authMW(http.HandlerFunc(apiKeyHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/keys", authMW(http.HandlerFunc(apiKeyHandler.List)))
+	a.handle("DELETE /api/v1/projects/{id}/keys/{keyId}", authMW(http.HandlerFunc(apiKeyHandler.Delete)))
 
-	mux.Handle("POST /api/v1/projects/{id}/templates", authMW(http.HandlerFunc(templateHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/templates", authMW(http.HandlerFunc(templateHandler.List)))
-	mux.Handle("GET /api/v1/projects/{id}/templates/library", authMW(http.HandlerFunc(templateHandler.LibraryList)))
-	mux.Handle("POST /api/v1/projects/{id}/templates/library/{libraryId}/use", authMW(http.HandlerFunc(templateHandler.LibraryUse)))
-	mux.Handle("GET /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Get)))
-	mux.Handle("PUT /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Update)))
-	mux.Handle("DELETE /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Delete)))
+	a.handle("POST /api/v1/projects/{id}/templates", authMW(http.HandlerFunc(templateHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/templates", authMW(http.HandlerFunc(templateHandler.List)))
+	a.handle("GET /api/v1/projects/{id}/templates/library", authMW(http.HandlerFunc(templateHandler.LibraryList)))
+	a.handle("POST /api/v1/projects/{id}/templates/library/{libraryId}/use", authMW(http.HandlerFunc(templateHandler.LibraryUse)))
+	a.handle("GET /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Get)))
+	a.handle("PUT /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Update)))
+	a.handle("DELETE /api/v1/projects/{id}/templates/{templateId}", authMW(http.HandlerFunc(templateHandler.Delete)))
 
-	mux.Handle("POST /api/v1/projects/{id}/campaigns", authMW(http.HandlerFunc(campaignHandler.Create)))
-	mux.Handle("GET /api/v1/projects/{id}/campaigns", authMW(http.HandlerFunc(campaignHandler.List)))
-	mux.Handle("DELETE /api/v1/projects/{id}/campaigns/{campaignId}", authMW(http.HandlerFunc(campaignHandler.Delete)))
-	mux.Handle("PATCH /api/v1/projects/{id}/campaigns/{campaignId}", authMW(http.HandlerFunc(campaignHandler.Update)))
+	a.handle("POST /api/v1/projects/{id}/campaigns", authMW(http.HandlerFunc(campaignHandler.Create)))
+	a.handle("GET /api/v1/projects/{id}/campaigns", authMW(http.HandlerFunc(campaignHandler.List)))
+	a.handle("DELETE /api/v1/projects/{id}/campaigns/{campaignId}", authMW(http.HandlerFunc(campaignHandler.Delete)))
+	a.handle("PATCH /api/v1/projects/{id}/campaigns/{campaignId}", authMW(http.HandlerFunc(campaignHandler.Update)))
 
-	mux.Handle("POST /api/v1/projects/{id}/smtp/test", authMW(http.HandlerFunc(emailHandler.TestSMTP)))
-	mux.Handle("POST /api/v1/projects/{id}/send", eitherAuth(http.HandlerFunc(emailHandler.Send)))
-	mux.Handle("POST /api/v1/projects/{id}/broadcast", eitherAuth(http.HandlerFunc(emailHandler.Broadcast)))
-	mux.Handle("POST /api/v1/projects/{id}/send/batch", eitherAuth(http.HandlerFunc(emailHandler.BatchSend)))
-	mux.Handle("GET /api/v1/projects/{id}/logs", authMW(http.HandlerFunc(emailHandler.Logs)))
-	mux.Handle("GET /api/v1/projects/{id}/logs/export.csv", authMW(http.HandlerFunc(emailHandler.LogsExport)))
-	mux.Handle("GET /api/v1/projects/{id}/logs/{logId}", authMW(http.HandlerFunc(emailHandler.LogDetail)))
-	mux.Handle("GET /api/v1/projects/{id}/broadcasts", authMW(http.HandlerFunc(emailHandler.ListBroadcasts)))
-	mux.Handle("GET /api/v1/projects/{id}/stats", eitherAuth(http.HandlerFunc(emailHandler.Stats)))
+	a.handle("POST /api/v1/projects/{id}/smtp/test", authMW(http.HandlerFunc(emailHandler.TestSMTP)))
+	a.handle("POST /api/v1/projects/{id}/send", eitherAuth(http.HandlerFunc(emailHandler.Send)))
+	a.handle("POST /api/v1/projects/{id}/broadcast", eitherAuth(http.HandlerFunc(emailHandler.Broadcast)))
+	a.handle("POST /api/v1/projects/{id}/send/batch", eitherAuth(http.HandlerFunc(emailHandler.BatchSend)))
+	a.handle("GET /api/v1/projects/{id}/logs", authMW(http.HandlerFunc(emailHandler.Logs)))
+	a.handle("GET /api/v1/projects/{id}/logs/export.csv", authMW(http.HandlerFunc(emailHandler.LogsExport)))
+	a.handle("GET /api/v1/projects/{id}/logs/{logId}", authMW(http.HandlerFunc(emailHandler.LogDetail)))
+	a.handle("GET /api/v1/projects/{id}/broadcasts", authMW(http.HandlerFunc(emailHandler.ListBroadcasts)))
+	a.handle("GET /api/v1/projects/{id}/stats", eitherAuth(http.HandlerFunc(emailHandler.Stats)))
 
 	analyticsHandler := analytics.NewHandler(a.conn)
-	mux.Handle("GET /api/v1/projects/{id}/analytics/overview", authMW(http.HandlerFunc(analyticsHandler.Overview)))
-	mux.Handle("GET /api/v1/projects/{id}/analytics/campaigns", authMW(http.HandlerFunc(analyticsHandler.Campaigns)))
-	mux.Handle("GET /api/v1/projects/{id}/analytics/campaigns/{broadcastId}", authMW(http.HandlerFunc(analyticsHandler.Campaign)))
-	mux.Handle("GET /api/v1/projects/{id}/analytics/audience", authMW(http.HandlerFunc(analyticsHandler.Audience)))
-	mux.Handle("GET /api/v1/projects/{id}/analytics/engagement", authMW(http.HandlerFunc(analyticsHandler.Engagement)))
-	mux.Handle("GET /api/v1/projects/{id}/analytics/export", authMW(http.HandlerFunc(analyticsHandler.Export)))
+	a.handle("GET /api/v1/projects/{id}/analytics/overview", authMW(http.HandlerFunc(analyticsHandler.Overview)))
+	a.handle("GET /api/v1/projects/{id}/analytics/campaigns", authMW(http.HandlerFunc(analyticsHandler.Campaigns)))
+	a.handle("GET /api/v1/projects/{id}/analytics/campaigns/{broadcastId}", authMW(http.HandlerFunc(analyticsHandler.Campaign)))
+	a.handle("GET /api/v1/projects/{id}/analytics/audience", authMW(http.HandlerFunc(analyticsHandler.Audience)))
+	a.handle("GET /api/v1/projects/{id}/analytics/engagement", authMW(http.HandlerFunc(analyticsHandler.Engagement)))
+	a.handle("GET /api/v1/projects/{id}/analytics/export", authMW(http.HandlerFunc(analyticsHandler.Export)))
 
-	mux.HandleFunc("GET /unsubscribe/{id}/{subscriberId}", emailHandler.UnsubscribePage)
-	mux.HandleFunc("POST /unsubscribe/{id}/{subscriberId}", emailHandler.Unsubscribe)
+	a.handleFunc("GET /unsubscribe/{id}/{subscriberId}", emailHandler.UnsubscribePage)
+	a.handleFunc("POST /unsubscribe/{id}/{subscriberId}", emailHandler.Unsubscribe)
 
-	mux.HandleFunc("GET /t/{logId}", trackingHandler.Open)
-	mux.HandleFunc("GET /c/{logId}/{payload}", trackingHandler.Click)
-	mux.HandleFunc("POST /api/v1/projects/{id}/waitlist", waitlistHandler.Join)
-	mux.HandleFunc("OPTIONS /api/v1/projects/{id}/waitlist", waitlistHandler.Join)
+	a.handleFunc("GET /t/{logId}", trackingHandler.Open)
+	a.handleFunc("GET /c/{logId}/{payload}", trackingHandler.Click)
+	a.handleFunc("POST /api/v1/projects/{id}/waitlist", waitlistHandler.Join)
+	a.handleFunc("OPTIONS /api/v1/projects/{id}/waitlist", waitlistHandler.Join)
 
-	mux.Handle("GET /api/v1/version", authMW(http.HandlerFunc(releaseHandler.Get)))
+	a.handle("GET /api/v1/version", authMW(http.HandlerFunc(releaseHandler.Get)))
 
-	mux.Handle("GET /api/v1/update/auto-status", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("GET /api/v1/update/auto-status", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(a.watchtower.StatusFresh(r.Context()))
 	})))
 
-	mux.Handle("POST /api/v1/update/trigger", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	a.handle("POST /api/v1/update/trigger", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if !a.watchtower.Configured() {
 			w.WriteHeader(http.StatusBadRequest)
@@ -803,8 +819,8 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 		json.NewEncoder(w).Encode(map[string]string{"message": "update triggered"})
 	})))
 
-	mux.HandleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
-	mux.HandleFunc("POST /api/v1/auth/logout", authHandler.Logout)
+	a.handleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
+	a.handleFunc("POST /api/v1/auth/logout", authHandler.Logout)
 }
 
 func (a *App) serveFrontend() {
