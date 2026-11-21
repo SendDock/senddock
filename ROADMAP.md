@@ -163,7 +163,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 - [x] SSRF protection for user-supplied destinations (webhooks, SMTP, IMAP) at save and dial time, with an audited self-host override — [#97](https://github.com/SendDock/senddock/issues/97) — Core (on `v0.9`)
 
 #### Phase 0.9-C: Isolation & role-capability harness
-- [ ] Cross-project and cross-workspace isolation test suite + role capability matrix (`owner`, `admin`, `developer`, `viewer`) enforced in CI against Postgres — [#100](https://github.com/SendDock/senddock/issues/100) — Core
+- [x] Cross-project and cross-workspace isolation test suite + role capability matrix (`owner`, `admin`, `developer`, `viewer`) enforced in CI against Postgres — [#100](https://github.com/SendDock/senddock/issues/100) — Core (on `v0.9`)
 
 #### Phase 0.9-D: Secrets hygiene, scoped API keys & 0.8 deprecations
 - [ ] Separate signing (`JWT_SECRET`) and encryption (`ENCRYPTION_KEY` / `ENCRYPTION_KEYS`) secrets with versioned ciphertext and lazy rotation — [#98](https://github.com/SendDock/senddock/issues/98) — Core

@@ -70,6 +70,10 @@ Before exposing to the internet:
 - [ ] Set up Postgres backups before going live — see [Backups & Recovery](/self-hosting/backups)
 - [ ] Keep SendDock updated — the dashboard surfaces a yellow badge when a new release is available
 
+::: info Continuous isolation testing
+Cross-project and cross-workspace isolation — along with the Team role capability matrix (`owner`, `admin`, `developer`, `viewer`) and route-level coverage derived directly from the HTTP router — is continuously tested in CI against PostgreSQL on every pull request.
+:::
+
 If anything misbehaves after going live, see [Troubleshooting](/self-hosting/troubleshooting).
 
 ## Plans and licensing
