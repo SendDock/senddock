@@ -11,8 +11,11 @@ type Config struct {
 	Port               string
 	DatabaseUrl        string
 	RedisUrl           string
-	JWTSecret          string
-	FrontendURL        string
+	JWTSecret           string
+	JWTSecretPrevious   string
+	EncryptionKey       string
+	EncryptionKeys      string
+	FrontendURL         string
 	PublicURL          string
 	IsCloud            bool
 	RateLimitPerMinute int64
@@ -35,8 +38,11 @@ func Load() Config {
 		Port:               getEnv("PORT", "8080"),
 		DatabaseUrl:        getEnv("DATABASE_URL", ""),
 		RedisUrl:           getEnv("REDIS_URL", ""),
-		JWTSecret:          getEnv("JWT_SECRET", ""),
-		FrontendURL:        frontendURL,
+		JWTSecret:           getEnv("JWT_SECRET", ""),
+		JWTSecretPrevious:   strings.TrimSpace(getEnv("JWT_SECRET_PREVIOUS", "")),
+		EncryptionKey:       strings.TrimSpace(getEnv("ENCRYPTION_KEY", "")),
+		EncryptionKeys:      strings.TrimSpace(getEnv("ENCRYPTION_KEYS", "")),
+		FrontendURL:         frontendURL,
 		PublicURL:          publicURL,
 		IsCloud:            isCloud,
 		RateLimitPerMinute: getEnvInt64("RATE_LIMIT_PER_MINUTE", 600),
