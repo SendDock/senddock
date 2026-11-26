@@ -71,15 +71,24 @@ func (s *EmailService) injectTrackingPixel(body string, logID uuid.UUID) string 
 	return body + pixel
 }
 
-func (s *EmailService) signClickToken(logID, rawURL string) string {
-	mac := hmac.New(sha256.New, []byte(s.encSecret))
+func signClickWithSecret(secret, logID, rawURL string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(logID + ":" + rawURL))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))[:22]
 }
 
+func (s *EmailService) signClickToken(logID, rawURL string) string {
+	return signClickWithSecret(s.encSecret, logID, rawURL)
+}
+
 func (s *EmailService) verifyClickToken(logID, rawURL, token string) bool {
-	expected := s.signClickToken(logID, rawURL)
-	return hmac.Equal([]byte(expected), []byte(token))
+	if hmac.Equal([]byte(signClickWithSecret(s.encSecret, logID, rawURL)), []byte(token)) {
+		return true
+	}
+	if s.prevSignSecret != "" {
+		return hmac.Equal([]byte(signClickWithSecret(s.prevSignSecret, logID, rawURL)), []byte(token))
+	}
+	return false
 }
 
 func (s *EmailService) clickURL(logID uuid.UUID, rawURL string) string {

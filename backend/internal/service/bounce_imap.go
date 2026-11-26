@@ -24,6 +24,7 @@ type BounceIMAPPoller struct {
 	db           *sql.DB
 	suppressions *SuppressionService
 	encSecret    string
+	keyring      *Keyring
 	interval     time.Duration
 	guard        *netguard.Policy
 }
@@ -40,6 +41,10 @@ func NewBounceIMAPPoller(queries *db.Queries, conn *sql.DB, suppressions *Suppre
 
 func (p *BounceIMAPPoller) SetGuard(guard *netguard.Policy) {
 	p.guard = guard
+}
+
+func (p *BounceIMAPPoller) SetKeyring(kr *Keyring) {
+	p.keyring = kr
 }
 
 func (p *BounceIMAPPoller) Start(ctx context.Context) {
@@ -94,7 +99,18 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 	}
 	user := project.BounceImapUser.String
 	pass := project.BounceImapPasswordEncrypted.String
-	if dec, err := Decrypt(pass, p.encSecret); err == nil {
+	if p.keyring != nil {
+		if dec, needsReencrypt, err := p.keyring.DecryptWithStatus(pass); err == nil {
+			pass = dec
+			if needsReencrypt && p.db != nil {
+				if sealed, encErr := p.keyring.Encrypt(dec); encErr == nil {
+					if _, updErr := p.db.ExecContext(ctx, `UPDATE projects SET bounce_imap_password_encrypted = $1 WHERE id = $2`, sealed, project.ID); updErr != nil {
+						slog.Warn("bounce imap poller: lazy password re-encryption failed", "project_id", project.ID, "error", updErr)
+					}
+				}
+			}
+		}
+	} else if dec, err := Decrypt(pass, p.encSecret); err == nil {
 		pass = dec
 	}
 	folder := project.BounceImapFolder

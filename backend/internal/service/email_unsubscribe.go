@@ -15,30 +15,48 @@ import (
 	"github.com/senddock/senddock/internal/webhooks"
 )
 
-func (s *EmailService) signUnsub(projectID, subscriberID string) string {
-	mac := hmac.New(sha256.New, []byte(s.encSecret))
+func signUnsubWithSecret(secret, projectID, subscriberID string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(projectID + ":" + subscriberID))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+func (s *EmailService) signUnsub(projectID, subscriberID string) string {
+	return signUnsubWithSecret(s.encSecret, projectID, subscriberID)
+}
+
 func (s *EmailService) verifyUnsubToken(projectID, subscriberID, token string) bool {
-	expected := s.signUnsub(projectID, subscriberID)
-	return hmac.Equal([]byte(expected), []byte(token))
+	if hmac.Equal([]byte(signUnsubWithSecret(s.encSecret, projectID, subscriberID)), []byte(token)) {
+		return true
+	}
+	if s.prevSignSecret != "" {
+		return hmac.Equal([]byte(signUnsubWithSecret(s.prevSignSecret, projectID, subscriberID)), []byte(token))
+	}
+	return false
 }
 
 func (s *EmailService) unsubURL(projectID, subscriberID string) string {
 	return fmt.Sprintf("%s/unsubscribe/%s/%s?t=%s", s.publicURL(), projectID, subscriberID, s.signUnsub(projectID, subscriberID))
 }
 
-func (s *EmailService) signUnsubNewsletter(projectID, subscriberID, newsletterID string) string {
-	mac := hmac.New(sha256.New, []byte(s.encSecret))
+func signUnsubNewsletterWithSecret(secret, projectID, subscriberID, newsletterID string) string {
+	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(projectID + ":" + subscriberID + ":" + newsletterID))
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+func (s *EmailService) signUnsubNewsletter(projectID, subscriberID, newsletterID string) string {
+	return signUnsubNewsletterWithSecret(s.encSecret, projectID, subscriberID, newsletterID)
+}
+
 func (s *EmailService) verifyUnsubNewsletterToken(projectID, subscriberID, newsletterID, token string) bool {
-	expected := s.signUnsubNewsletter(projectID, subscriberID, newsletterID)
-	return hmac.Equal([]byte(expected), []byte(token))
+	if hmac.Equal([]byte(signUnsubNewsletterWithSecret(s.encSecret, projectID, subscriberID, newsletterID)), []byte(token)) {
+		return true
+	}
+	if s.prevSignSecret != "" {
+		return hmac.Equal([]byte(signUnsubNewsletterWithSecret(s.prevSignSecret, projectID, subscriberID, newsletterID)), []byte(token))
+	}
+	return false
 }
 
 func (s *EmailService) unsubNewsletterURL(projectID, subscriberID, newsletterID string) string {

@@ -12,11 +12,23 @@ import (
 type ProjectService struct {
 	queries   *db.Queries
 	encSecret string
+	keyring   *Keyring
 	quota     QuotaGate
 }
 
 func NewProjectService(queries *db.Queries, encSecret string) *ProjectService {
 	return &ProjectService{queries: queries, encSecret: encSecret}
+}
+
+func (s *ProjectService) SetKeyring(kr *Keyring) {
+	s.keyring = kr
+}
+
+func (s *ProjectService) encryptSecret(plaintext string) (string, error) {
+	if s.keyring != nil {
+		return s.keyring.Encrypt(plaintext)
+	}
+	return Encrypt(plaintext, s.encSecret)
 }
 
 func (s *ProjectService) SetQuotaGate(g QuotaGate) {
@@ -138,7 +150,7 @@ func (s *ProjectService) UpdateSMTP(ctx context.Context, projectID, userID, smtp
 
 	encryptedPass := smtpPassword
 	if smtpPassword != "" {
-		enc, err := Encrypt(smtpPassword, s.encSecret)
+		enc, err := s.encryptSecret(smtpPassword)
 		if err != nil {
 			return db.Project{}, errors.New("failed to encrypt smtp password")
 		}
@@ -226,7 +238,7 @@ func (s *ProjectService) UpdateBounceIMAP(ctx context.Context, projectID, userID
 
 	encrypted := current.BounceImapPasswordEncrypted
 	if password != "" {
-		enc, err := Encrypt(password, s.encSecret)
+		enc, err := s.encryptSecret(password)
 		if err != nil {
 			return db.Project{}, err
 		}

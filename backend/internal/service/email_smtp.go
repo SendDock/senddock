@@ -87,7 +87,18 @@ func (s *EmailService) sendSMTPWithTimeouts(project db.Project, to, subject stri
 	user := project.SmtpUser.String
 
 	pass := project.SmtpPasswordEncrypted.String
-	if decrypted, err := Decrypt(pass, s.encSecret); err == nil {
+	if s.keyring != nil {
+		if decrypted, needsReencrypt, err := s.keyring.DecryptWithStatus(pass); err == nil {
+			pass = decrypted
+			if needsReencrypt && s.conn != nil {
+				if sealed, encErr := s.keyring.Encrypt(decrypted); encErr == nil {
+					if _, updErr := s.conn.ExecContext(context.Background(), `UPDATE projects SET smtp_password_encrypted = $1 WHERE id = $2`, sealed, project.ID); updErr != nil {
+						slog.Warn("smtp: lazy password re-encryption failed", "project_id", project.ID, "error", updErr)
+					}
+				}
+			}
+		}
+	} else if decrypted, err := Decrypt(pass, s.encSecret); err == nil {
 		pass = decrypted
 	}
 

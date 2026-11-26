@@ -53,6 +53,11 @@ type Cipher interface {
 	Decrypt(ciphertext string) (string, error)
 }
 
+type StatusCipher interface {
+	Cipher
+	DecryptWithStatus(ciphertext string) (string, bool, error)
+}
+
 type Provider struct {
 	queries *db.Queries
 	cipher  Cipher
@@ -119,6 +124,18 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 		row, err = p.queries.SetInstanceLicenseKey(ctx, sealed)
 		if err != nil {
 			return err
+		}
+	}
+
+	if row.LicenseKeyEncrypted != "" && p.cipher != nil {
+		if sc, ok := p.cipher.(StatusCipher); ok {
+			if plaintext, needsReencrypt, err := sc.DecryptWithStatus(row.LicenseKeyEncrypted); err == nil && needsReencrypt {
+				if sealed, encErr := p.cipher.Encrypt(plaintext); encErr == nil {
+					if updated, saveErr := p.queries.SetInstanceLicenseKey(ctx, sealed); saveErr == nil {
+						row = updated
+					}
+				}
+			}
 		}
 	}
 

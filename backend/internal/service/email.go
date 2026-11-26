@@ -28,15 +28,18 @@ type PublicURLProvider interface {
 }
 
 type EmailService struct {
-	queries      *db.Queries
-	settings     PublicURLProvider
-	encSecret    string
-	cache        *cache.Redis
-	hooks        WebhookDispatcher
-	suppressions *SuppressionService
-	segments     *SegmentService
-	guard        *netguard.Policy
-	deliverFn    func(host, addr, user, pass, from, to string, msg []byte, implicitTLS bool, connectTimeout, sessionTimeout time.Duration, allowInsecureTLS bool) error
+	queries        *db.Queries
+	conn           *sql.DB
+	settings       PublicURLProvider
+	encSecret      string
+	prevSignSecret string
+	keyring        *Keyring
+	cache          *cache.Redis
+	hooks          WebhookDispatcher
+	suppressions   *SuppressionService
+	segments       *SegmentService
+	guard          *netguard.Policy
+	deliverFn      func(host, addr, user, pass, from, to string, msg []byte, implicitTLS bool, connectTimeout, sessionTimeout time.Duration, allowInsecureTLS bool) error
 }
 
 func (s *EmailService) SetSegmentService(seg *SegmentService) {
@@ -45,6 +48,15 @@ func (s *EmailService) SetSegmentService(seg *SegmentService) {
 
 func (s *EmailService) SetGuard(guard *netguard.Policy) {
 	s.guard = guard
+}
+
+func (s *EmailService) SetKeyring(kr *Keyring, conn *sql.DB) {
+	s.keyring = kr
+	s.conn = conn
+}
+
+func (s *EmailService) SetPreviousSignSecret(secret string) {
+	s.prevSignSecret = secret
 }
 
 func NewEmailService(queries *db.Queries, settings PublicURLProvider, encSecret string, redis *cache.Redis, hooks WebhookDispatcher, suppressions *SuppressionService) *EmailService {

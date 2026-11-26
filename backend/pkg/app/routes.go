@@ -29,6 +29,7 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	a.authHandler = authHandler
 
 	projectService := service.NewProjectService(queries, cfg.JWTSecret)
+	projectService.SetKeyring(a.keyring)
 	a.projects = projectService
 	projectHandler := handler.NewProjectHandler(projectService)
 

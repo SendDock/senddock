@@ -56,6 +56,7 @@ type App struct {
 	authHandler     *handler.AuthHandler
 	settings        *settings.Provider
 	guard           *netguard.Policy
+	keyring         *service.Keyring
 
 	server *http.Server
 
@@ -84,6 +85,24 @@ func New(cfg config.Config) (*App, error) {
 	}
 	slog.Info("connected to postgresql")
 
+	encKeys, usingFallback := service.ParseEncryptionKeys(cfg.EncryptionKeys, cfg.EncryptionKey, cfg.JWTSecret)
+	keyring, err := service.NewKeyring(encKeys)
+	if err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("configure encryption keys: %w", err)
+	}
+	if usingFallback {
+		slog.Warn("ENCRYPTION_KEY is not set; falling back to JWT_SECRET for stored credentials and license keys. Set ENCRYPTION_KEY or ENCRYPTION_KEYS so signing and encryption secrets can be rotated independently.")
+	} else {
+		checkCtx, cancelCheck := context.WithTimeout(context.Background(), 5*time.Second)
+		checkErr := verifyKeyringAtStartup(checkCtx, conn, keyring)
+		cancelCheck()
+		if checkErr != nil {
+			conn.Close()
+			return nil, checkErr
+		}
+	}
+
 	queries := db.New(conn)
 	redisCache := cache.NewRedis(cfg.RedisUrl)
 
@@ -93,6 +112,7 @@ func New(cfg config.Config) (*App, error) {
 		queries: queries,
 		cache:   redisCache,
 		mux:     http.NewServeMux(),
+		keyring: keyring,
 	}
 
 	a.authMiddleware = middleware.Auth([]byte(cfg.JWTSecret))
@@ -100,7 +120,7 @@ func New(cfg config.Config) (*App, error) {
 	a.eitherAuth = middleware.EitherAuth(a.authMiddleware, a.apiKeyMiddleware)
 	a.rateLimiter = middleware.NewRateLimiter(redisCache, cfg.RateLimitPerMinute, time.Minute)
 
-	a.settings = settings.NewProvider(queries, secretCipher{secret: cfg.JWTSecret})
+	a.settings = settings.NewProvider(queries, keyring)
 	settingsCtx, cancelSettings := context.WithTimeout(context.Background(), 10*time.Second)
 	err = a.settings.Load(settingsCtx, settings.LoadOptions{
 		EnvPublicURL:  cfg.PublicURL,
@@ -127,12 +147,15 @@ func New(cfg config.Config) (*App, error) {
 	suppressionService := service.NewSuppressionService(queries)
 	emailService := service.NewEmailService(queries, a.settings, cfg.JWTSecret, redisCache, a.webhooks, suppressionService)
 	emailService.SetGuard(a.guard)
+	emailService.SetKeyring(a.keyring, a.conn)
+	emailService.SetPreviousSignSecret(cfg.JWTSecretPrevious)
 	a.worker = service.NewCampaignWorker(queries, emailService)
 	a.broadcastWorker = service.NewBroadcastWorker(queries, emailService)
 	a.suppressions = suppressionService
 	a.audit = service.NewAuditService(queries)
 	a.bouncePoller = service.NewBounceIMAPPoller(queries, a.conn, suppressionService, cfg.JWTSecret)
 	a.bouncePoller.SetGuard(a.guard)
+	a.bouncePoller.SetKeyring(a.keyring)
 	metrics.RegisterQueueDepth(queries)
 	a.watchtower = service.NewWatchtowerClient(cfg.WatchtowerURL, cfg.WatchtowerToken)
 	if a.watchtower != nil {
@@ -157,16 +180,30 @@ func New(cfg config.Config) (*App, error) {
 	return a, nil
 }
 
-type secretCipher struct {
-	secret string
-}
+func verifyKeyringAtStartup(ctx context.Context, conn *sql.DB, kr *service.Keyring) error {
+	samples := []struct {
+		name  string
+		query string
+	}{
+		{"instance_settings.license_key_encrypted", `SELECT license_key_encrypted FROM instance_settings WHERE license_key_encrypted <> '' LIMIT 1`},
+		{"projects.smtp_password_encrypted", `SELECT smtp_password_encrypted FROM projects WHERE smtp_password_encrypted IS NOT NULL AND smtp_password_encrypted <> '' LIMIT 1`},
+		{"projects.bounce_imap_password_encrypted", `SELECT bounce_imap_password_encrypted FROM projects WHERE bounce_imap_password_encrypted IS NOT NULL AND bounce_imap_password_encrypted <> '' LIMIT 1`},
+	}
 
-func (c secretCipher) Encrypt(plaintext string) (string, error) {
-	return service.Encrypt(plaintext, c.secret)
-}
-
-func (c secretCipher) Decrypt(ciphertext string) (string, error) {
-	return service.Decrypt(ciphertext, c.secret)
+	for _, s := range samples {
+		var val string
+		err := conn.QueryRowContext(ctx, s.query).Scan(&val)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("encryption key check query failed for %s: %w", s.name, err)
+		}
+		if _, err := kr.Decrypt(val); err != nil {
+			return fmt.Errorf("encryption key check failed for %s: configured ENCRYPTION_KEY/ENCRYPTION_KEYS cannot decrypt existing stored data (include the previous key in ENCRYPTION_KEYS for rotation)", s.name)
+		}
+	}
+	return nil
 }
 
 func (a *App) LicenseKey() string { return a.settings.LicenseKey() }
