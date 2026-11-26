@@ -166,7 +166,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 - [x] Cross-project and cross-workspace isolation test suite + role capability matrix (`owner`, `admin`, `developer`, `viewer`) enforced in CI against Postgres — [#100](https://github.com/SendDock/senddock/issues/100) — Core (on `v0.9`)
 
 #### Phase 0.9-D: Secrets hygiene, scoped API keys & 0.8 deprecations
-- [ ] Separate signing (`JWT_SECRET`) and encryption (`ENCRYPTION_KEY` / `ENCRYPTION_KEYS`) secrets with versioned ciphertext and lazy rotation — [#98](https://github.com/SendDock/senddock/issues/98) — Core
+- [x] Separate signing (`JWT_SECRET`) and encryption (`ENCRYPTION_KEY` / `ENCRYPTION_KEYS`) secrets with versioned ciphertext and lazy rotation — [#98](https://github.com/SendDock/senddock/issues/98) — Core (on `v0.9`)
 - [ ] Scoped API keys (`scopes` per key, unified with `requireCap`, opening project CRUD endpoints to keys and SDKs, with dashboard presets) — [#96](https://github.com/SendDock/senddock/issues/96) — Core
 - [ ] Remove deprecated v0.8.0 environment fallbacks (`PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` on self-hosted; `DEPLOYMENT_MODE` in favor of `CLOUD`) — Core
 
