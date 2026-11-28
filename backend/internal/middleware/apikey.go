@@ -51,6 +51,7 @@ func APIKey(queries *db.Queries) func(http.Handler) http.Handler {
 			queries.UpdateAPIKeyLastUsed(r.Context(), apiKey.ID)
 
 			ctx := context.WithValue(r.Context(), auth.ProjectIDKey, apiKey.ProjectID.String())
+			ctx = context.WithValue(ctx, auth.APIKeyScopesKey, apiKey.Scopes)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

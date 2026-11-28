@@ -21,6 +21,7 @@ type ApiKey struct {
 	KeyPrefix  string
 	LastUsedAt sql.NullTime
 	CreatedAt  time.Time
+	Scopes     []string
 }
 
 type AuditLog struct {

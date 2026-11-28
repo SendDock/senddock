@@ -1,12 +1,14 @@
 package handler
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
 
-	"github.com/senddock/senddock/pkg/auth"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
+	"github.com/senddock/senddock/pkg/auth"
 )
 
 type APIKeyHandler struct {
@@ -23,7 +25,12 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService, projectService *serv
 }
 
 type createAPIKeyRequest struct {
-	Name string `json:"name"`
+	Name   string   `json:"name"`
+	Scopes []string `json:"scopes"`
+}
+
+type updateAPIKeyScopesRequest struct {
+	Scopes []string `json:"scopes"`
 }
 
 func (h *APIKeyHandler) verifyProjectOwner(r *http.Request) (string, error) {
@@ -54,17 +61,24 @@ func (h *APIKeyHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.apiKeyService.Create(r.Context(), projectID, req.Name)
+	result, err := h.apiKeyService.Create(r.Context(), projectID, req.Name, req.Scopes...)
 	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, service.ErrInvalidAPIKeyScopes) {
+			status = http.StatusBadRequest
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(status)
 		json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 		return
 	}
 
 	if h.Audit != nil {
-		userID := r.Context().Value(auth.UserIDKey).(string)
-		h.Audit.LogFromRequest(r, projectID, userID, "api_key.create", "api_key", result.APIKey.ID.String(), map[string]any{"name": result.APIKey.Name})
+		userID, _ := r.Context().Value(auth.UserIDKey).(string)
+		h.Audit.LogFromRequest(r, projectID, userID, "api_key.create", "api_key", result.APIKey.ID.String(), map[string]any{
+			"name":   result.APIKey.Name,
+			"scopes": result.APIKey.Scopes,
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -94,6 +108,43 @@ func (h *APIKeyHandler) List(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response.FromAPIKeys(keys))
+}
+
+func (h *APIKeyHandler) UpdateScopes(w http.ResponseWriter, r *http.Request) {
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapAPIKeysManage)
+	if !ok {
+		return
+	}
+
+	var req updateAPIKeyScopesRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+
+	keyID := r.PathValue("keyId")
+	updated, err := h.apiKeyService.UpdateScopes(r.Context(), keyID, projectID, req.Scopes)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidAPIKeyScopes):
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		case errors.Is(err, sql.ErrNoRows):
+			writeJSONError(w, http.StatusNotFound, "api key not found")
+		default:
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+		}
+		return
+	}
+
+	if h.Audit != nil {
+		h.Audit.LogFromRequest(r, projectID, userID, "api_key.scopes_updated", "api_key", updated.ID.String(), map[string]any{
+			"name":   updated.Name,
+			"scopes": updated.Scopes,
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response.FromAPIKey(updated))
 }
 
 func (h *APIKeyHandler) Delete(w http.ResponseWriter, r *http.Request) {

@@ -39,9 +39,8 @@ func (h *NewsletterHandler) verifyProjectAccess(r *http.Request) (string, string
 }
 
 func (h *NewsletterHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -128,9 +127,8 @@ func (h *NewsletterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NewsletterHandler) ListForSubscriber(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 

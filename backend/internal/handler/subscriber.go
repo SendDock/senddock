@@ -125,11 +125,8 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -288,11 +285,8 @@ func (h *SubscriberHandler) SetTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) ListTags(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -309,7 +303,7 @@ func (h *SubscriberHandler) ListTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
 	if !ok {
 		return
 	}
@@ -388,7 +382,6 @@ func (h *SubscriberHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		userID := r.Context().Value(auth.UserIDKey).(string)
 		action := "subscriber.bulk_" + req.Action
 		meta := map[string]any{"count": len(req.SubscriberIDs)}
 		if req.Action == "update_status" {

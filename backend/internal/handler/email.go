@@ -483,11 +483,8 @@ func (h *EmailHandler) ListBroadcasts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EmailHandler) Stats(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyAccess(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeStatsRead)
+	if !ok {
 		return
 	}
 

@@ -92,11 +92,8 @@ func (h *TemplateHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TemplateHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeTemplatesRead)
+	if !ok {
 		return
 	}
 
@@ -113,11 +110,8 @@ func (h *TemplateHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TemplateHandler) Get(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeTemplatesRead)
+	if !ok {
 		return
 	}
 
@@ -190,10 +184,7 @@ func (h *TemplateHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *TemplateHandler) LibraryList(w http.ResponseWriter, r *http.Request) {
-	if _, err := h.verifyProjectOwner(r); err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	if _, ok := requireReadScope(w, r, h.projectService, service.ScopeTemplatesRead); !ok {
 		return
 	}
 

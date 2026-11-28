@@ -139,9 +139,8 @@ func (h *WebhookHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WebhookHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeWebhooksRead)
+	if !ok {
 		return
 	}
 
@@ -156,9 +155,8 @@ func (h *WebhookHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WebhookHandler) Get(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeWebhooksRead)
+	if !ok {
 		return
 	}
 
@@ -226,9 +224,8 @@ func (h *WebhookHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *WebhookHandler) Deliveries(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeWebhooksRead)
+	if !ok {
 		return
 	}
 
