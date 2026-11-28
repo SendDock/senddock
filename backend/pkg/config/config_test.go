@@ -16,9 +16,9 @@ func TestResolveCloud(t *testing.T) {
 		{name: "CLOUD=TRUE is case insensitive", cloud: "TRUE", want: true},
 		{name: "CLOUD=false", cloud: "false", want: false},
 		{name: "CLOUD=anything else", cloud: "maybe", want: false},
-		{name: "deprecated DEPLOYMENT_MODE still works", deploymentMode: "cloud", want: true},
-		{name: "deprecated value is case insensitive", deploymentMode: "Cloud", want: true},
-		{name: "deprecated self-hosted stays self-hosted", deploymentMode: "self-hosted", want: false},
+		{name: "removed DEPLOYMENT_MODE=cloud is ignored", deploymentMode: "cloud", want: false},
+		{name: "removed DEPLOYMENT_MODE=Cloud is ignored", deploymentMode: "Cloud", want: false},
+		{name: "removed DEPLOYMENT_MODE=self-hosted stays self-hosted", deploymentMode: "self-hosted", want: false},
 	}
 
 	for _, tc := range cases {

@@ -98,15 +98,7 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 	}
 
 	envPublicURL := strings.TrimRight(strings.TrimSpace(opts.EnvPublicURL), "/")
-
-	switch {
-	case opts.EnvWins && envPublicURL != "" && envPublicURL != row.PublicUrl:
-		row, err = p.queries.SetInstancePublicURL(ctx, envPublicURL)
-		if err != nil {
-			return err
-		}
-	case !opts.EnvWins && row.PublicUrl == "" && envPublicURL != "":
-		slog.Warn("DEPRECATION: PUBLIC_URL is now configured from the dashboard under Instance Settings. The value in your environment has been imported and support for it will be removed in v0.9.")
+	if opts.EnvWins && envPublicURL != "" && envPublicURL != row.PublicUrl {
 		row, err = p.queries.SetInstancePublicURL(ctx, envPublicURL)
 		if err != nil {
 			return err
@@ -114,9 +106,7 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 	}
 
 	envLicenseKey := strings.TrimSpace(opts.EnvLicenseKey)
-
-	if row.LicenseKeyEncrypted == "" && envLicenseKey != "" && p.cipher != nil {
-		slog.Warn("DEPRECATION: SENDDOCK_LICENSE_KEY is now configured from the dashboard under Instance Settings. The value in your environment has been imported and support for it will be removed in v0.9.")
+	if opts.EnvWins && envLicenseKey != "" && p.cipher != nil {
 		sealed, err := p.cipher.Encrypt(envLicenseKey)
 		if err != nil {
 			return err

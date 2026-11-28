@@ -30,9 +30,6 @@ func Load() Config {
 	publicURL := strings.TrimRight(getEnv("PUBLIC_URL", ""), "/")
 
 	isCloud := resolveCloud()
-	if !isCloud && strings.HasPrefix(publicURL, "http://localhost") {
-		slog.Warn("the public URL points at localhost; unsubscribe and tracking links in outgoing emails will not work outside this machine. Set it under Instance in the dashboard.")
-	}
 
 	return Config{
 		Port:               getEnv("PORT", "8080"),
@@ -82,12 +79,6 @@ func resolveCloud() bool {
 	case "true", "1", "yes":
 		return true
 	}
-
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "cloud") {
-		slog.Warn("DEPRECATION: DEPLOYMENT_MODE=cloud has been replaced by CLOUD=true and will stop being read in v0.9.")
-		return true
-	}
-
 	return false
 }
 
