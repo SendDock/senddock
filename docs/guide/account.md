@@ -78,7 +78,7 @@ Open the avatar menu → **Billing**. What you see depends on whether you're sel
 - When no key is set: paywall cards for Pro ($9/mo) and Team ($29/mo) linking directly to Lemon Squeezy checkout.
 - A note clarifying that SendDock charges **only** for features. BYO SMTP means you pay your SMTP provider for delivery — never SendDock.
 
-To upgrade, click the checkout link, complete the purchase, then activate the key from the dashboard under **Instance → License** — it's stored in the database and unlocks the new tier **immediately**, no restart. See [Instance settings → Pro license](./instance-settings#pro-license). (The old `SENDDOCK_LICENSE_KEY` env var still works but is deprecated; support ends in v0.9.)
+To upgrade, click the checkout link, complete the purchase, then activate the key from the dashboard under **Instance → License** — it's stored in the database and unlocks the new tier **immediately**, no restart. See [Instance settings → Pro license](./instance-settings#pro-license).
 
 ### Cloud
 

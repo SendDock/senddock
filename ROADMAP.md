@@ -168,7 +168,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 #### Phase 0.9-D: Secrets hygiene, scoped API keys & 0.8 deprecations
 - [x] Separate signing (`JWT_SECRET`) and encryption (`ENCRYPTION_KEY` / `ENCRYPTION_KEYS`) secrets with versioned ciphertext and lazy rotation — [#98](https://github.com/SendDock/senddock/issues/98) — Core (on `v0.9`)
 - [ ] Scoped API keys (`scopes` per key, unified with `requireCap`, opening project CRUD endpoints to keys and SDKs, with dashboard presets) — [#96](https://github.com/SendDock/senddock/issues/96) — Core
-- [ ] Remove deprecated v0.8.0 environment fallbacks (`PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` on self-hosted; `DEPLOYMENT_MODE` in favor of `CLOUD`) — Core
+- [x] Remove deprecated v0.8.0 environment fallbacks (`PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` on self-hosted; `DEPLOYMENT_MODE` in favor of `CLOUD`) — Core (on `v0.9`)
 
 #### Phase 0.9-E: Account recovery, DB least privilege & ops CLI
 - [ ] Password reset flow (email token recovery for Cloud and system-mailer self-hosted instances, plus login UI) — Core / Cloud

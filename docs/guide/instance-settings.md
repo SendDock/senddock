@@ -42,10 +42,4 @@ See [Plans and licensing](/self-hosting/configuration#plans-and-licensing) for w
 
 ## Migrating from environment variables
 
-Earlier versions read `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` from the environment. On a self-hosted instance those are now **deprecated**:
-
-- If a value is still present in your `.env` and the database has none yet, SendDock **imports it once** on boot and logs a deprecation notice.
-- From then on, the dashboard value is authoritative — editing the `.env` no longer changes anything.
-- Support for both env vars will be **removed in v0.9**. Move them into this screen at your convenience.
-
-You'll see the notice on stdout, e.g. `DEPRECATION: PUBLIC_URL is now configured from the dashboard under Instance Settings…`.
+Earlier versions (v0.7 and v0.8) read `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` from the environment on self-hosted instances. As of v0.9, those self-hosted environment fallbacks have been removed — both values are configured exclusively from this screen and stored in PostgreSQL.
