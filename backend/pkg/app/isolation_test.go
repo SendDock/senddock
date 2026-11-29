@@ -717,6 +717,14 @@ func crossTenantRouteCases() []routeCase {
 			path:    func(_ isoWorkspace, p isoProject) string { return "/api/v1/projects/" + p.id.String() + "/keys" },
 		},
 		{
+			pattern: "PATCH /api/v1/projects/{id}/keys/{keyId}",
+			method:  http.MethodPatch,
+			path: func(_ isoWorkspace, p isoProject) string {
+				return "/api/v1/projects/" + p.id.String() + "/keys/" + p.apiKeyID.String()
+			},
+			body: func(_ isoWorkspace, _ isoProject) any { return map[string]any{"scopes": []string{"send"}} },
+		},
+		{
 			pattern: "DELETE /api/v1/projects/{id}/keys/{keyId}",
 			method:  http.MethodDelete,
 			path: func(_ isoWorkspace, p isoProject) string {
@@ -1229,5 +1237,100 @@ func TestIsolationRoleMatrix(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestIsolationAPIKeyScopes(t *testing.T) {
+	f := newIsolationFixture(t)
+	p := f.wsA.p1
+	apiKeySvc := service.NewAPIKeyService(f.app.queries)
+
+	sendOnly, err := apiKeySvc.Create(context.Background(), p.id.String(), "send-only", service.ScopeSend)
+	if err != nil {
+		t.Fatalf("create send-only key: %v", err)
+	}
+
+	rr := f.doAsAPIKey(sendOnly.Key, http.MethodGet, "/api/v1/projects/"+p.id.String()+"/stats", nil)
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "this key lacks the stats:read scope") {
+		t.Fatalf("send-only GET /stats = %d %s, want 403 lacks stats:read", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsAPIKey(sendOnly.Key, http.MethodGet, "/api/v1/projects/"+p.id.String()+"/templates", nil)
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "this key lacks the templates:read scope") {
+		t.Fatalf("send-only GET /templates = %d %s, want 403 lacks templates:read", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsAPIKey(sendOnly.Key, http.MethodPost, "/api/v1/projects/"+p.id.String()+"/broadcast", map[string]any{"template_id": p.templateID.String()})
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "this key lacks the broadcast scope") {
+		t.Fatalf("send-only POST /broadcast = %d %s, want 403 lacks broadcast", rr.Code, rr.Body.String())
+	}
+
+	readOnly, err := apiKeySvc.Create(context.Background(), p.id.String(), "read-only",
+		service.ScopeStatsRead,
+		service.ScopeSubscribersRead,
+		service.ScopeTemplatesRead,
+		service.ScopeSegmentsRead,
+		service.ScopeWebhooksRead,
+		service.ScopeCampaignsRead,
+		service.ScopeSuppressionsRead,
+	)
+	if err != nil {
+		t.Fatalf("create read-only key: %v", err)
+	}
+
+	for _, suffix := range []string{
+		"/stats",
+		"/subscribers",
+		"/tags",
+		"/fields",
+		"/newsletters",
+		"/templates",
+		"/segments",
+		"/webhooks",
+		"/campaigns",
+		"/suppressions",
+	} {
+		rr = f.doAsAPIKey(readOnly.Key, http.MethodGet, "/api/v1/projects/"+p.id.String()+suffix, nil)
+		if rr.Code != http.StatusOK {
+			t.Errorf("read-only GET %s = %d (%s), want 200", suffix, rr.Code, strings.TrimSpace(rr.Body.String()))
+		}
+	}
+
+	rr = f.doAsAPIKey(readOnly.Key, http.MethodPost, "/api/v1/projects/"+p.id.String()+"/templates", map[string]any{
+		"name": "Blocked", "subject": "S", "html_body": "<p>x</p>",
+	})
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), "this key lacks the templates:write scope") {
+		t.Errorf("read-only POST /templates = %d %s, want 403 lacks templates:write", rr.Code, rr.Body.String())
+	}
+
+	fullKey, err := apiKeySvc.Create(context.Background(), p.id.String(), "full", service.AllAPIKeyScopes...)
+	if err != nil {
+		t.Fatalf("create full key: %v", err)
+	}
+
+	rr = f.doAsAPIKey(fullKey.Key, http.MethodPost, "/api/v1/projects/"+p.id.String()+"/templates", map[string]any{
+		"name": "API Template", "subject": "Hello", "html_body": "<p>Hi</p>",
+	})
+	if rr.Code != http.StatusCreated {
+		t.Errorf("full key POST /templates = %d (%s), want 201", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsAPIKey(fullKey.Key, http.MethodPost, "/api/v1/projects/"+p.id.String()+"/suppressions", map[string]any{
+		"emails": []string{"scoped-sup@isolation.test"}, "reason": "manual",
+	})
+	if rr.Code != http.StatusOK {
+		t.Errorf("full key POST /suppressions = %d (%s), want 200", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodPatch, "/api/v1/projects/"+p.id.String()+"/keys/"+sendOnly.APIKey.ID.String(), map[string]any{
+		"scopes": []string{service.ScopeSend, service.ScopeStatsRead},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("PATCH /keys/{id} scopes = %d (%s), want 200", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsAPIKey(sendOnly.Key, http.MethodGet, "/api/v1/projects/"+p.id.String()+"/stats", nil)
+	if rr.Code != http.StatusOK {
+		t.Errorf("updated key GET /stats = %d (%s), want 200", rr.Code, rr.Body.String())
 	}
 }
