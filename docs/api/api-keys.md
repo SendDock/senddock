@@ -9,8 +9,13 @@ POST /api/v1/projects/{id}/keys
 ```
 
 ```json
-{"name": "Production API"}
+{
+  "name": "Production API",
+  "scopes": ["send", "stats:read"]
+}
 ```
+
+`scopes` is optional; if omitted, the key receives the legacy default set (`["send", "broadcast", "subscribers:write", "stats:read"]`). See [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys) for the full scope list.
 
 **Response** `201`
 
@@ -22,6 +27,7 @@ POST /api/v1/projects/{id}/keys
     "project_id": "uuid",
     "name": "Production API",
     "key_prefix": "sk_a1b2c3d",
+    "scopes": ["send", "stats:read"],
     "last_used_at": null,
     "created_at": "2026-01-01T00:00:00Z"
   }
@@ -47,11 +53,26 @@ Returns an array of API keys. Only the prefix is shown, never the full key.
     "project_id": "uuid",
     "name": "Production API",
     "key_prefix": "sk_a1b2c3d",
+    "scopes": ["send", "stats:read"],
     "last_used_at": "2026-01-15T10:30:00Z",
     "created_at": "2026-01-01T00:00:00Z"
   }
 ]
 ```
+
+## Update API Key Scopes
+
+```
+PATCH /api/v1/projects/{id}/keys/{keyId}
+```
+
+```json
+{
+  "scopes": ["send", "templates:read"]
+}
+```
+
+Replaces the key's scope set immediately and writes an `api_key.scopes_updated` audit log entry. Returns the updated key object (`200`).
 
 ## Revoke API Key
 

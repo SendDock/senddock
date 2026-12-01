@@ -18,19 +18,37 @@ Pass the key in the `Authorization` header:
 Authorization: Bearer sk_your_api_key
 ```
 
-Keys are project-scoped — the key identifies the project, so the URL `{id}` segment is ignored when API-key auth is used. Create and revoke keys in **Project → Settings → API Keys** or via the [API Keys API](./api-keys).
+Keys are project-scoped — the URL `{id}` segment must match the key's project (a mismatch returns `403`). Create, update scopes, and revoke keys in **Project → Settings → API Keys** or via the [API Keys API](./api-keys).
 
-### Endpoints that accept API keys
+### Scopes and endpoints that accept API keys
 
-| Endpoint | What it does |
+Every API key carries an explicit set of scopes evaluated through the same capability layer as user roles:
+
+| Scope | Unlocks |
 |---|---|
-| `POST /api/v1/projects/{id}/send` | Single transactional send (template or raw HTML). |
-| `POST /api/v1/projects/{id}/send/batch` | Same template, many recipients with per-recipient `data`. |
-| `POST /api/v1/projects/{id}/broadcast` | Send to every active subscriber. |
-| `POST /api/v1/projects/{id}/subscribers/import` | JSON array import with email validation. |
-| `GET /api/v1/projects/{id}/stats` | Read-only summary counts (`total`, `sent`, `failed`, `bounced`, `suppressed`, `opened`). |
+| `send` | `POST /send`, `POST /send/batch` |
+| `broadcast` | `POST /broadcast` |
+| `stats:read` | `GET /stats` |
+| `subscribers:read` | `GET /subscribers`, `GET /tags`, `GET /fields`, `GET /newsletters`, `GET /subscribers/{subscriberId}/newsletters` |
+| `subscribers:write` | `POST /subscribers`, `POST /subscribers/bulk`, `PATCH/DELETE /subscribers/{subscriberId}`, `POST /subscribers/import`, `PUT /subscribers/{subscriberId}/tags`, `POST/PATCH/DELETE /newsletters`, `PUT /subscribers/{subscriberId}/newsletters` |
+| `templates:read` | `GET /templates`, `GET /templates/{templateId}`, `GET /templates/library` |
+| `templates:write` | `POST /templates`, `PUT/DELETE /templates/{templateId}`, `POST /templates/library/{libraryId}/use` |
+| `segments:read` | `GET /segments`, `POST /segments/preview` |
+| `segments:write` | `POST /segments`, `PATCH/DELETE /segments/{segmentId}`, `POST /segments/preview` |
+| `webhooks:read` | `GET /webhooks`, `GET /webhooks/{webhookId}`, `GET /webhooks/{webhookId}/deliveries` |
+| `webhooks:write` | `POST /webhooks`, `PATCH/DELETE /webhooks/{webhookId}` |
+| `campaigns:read` | `GET /campaigns` |
+| `campaigns:write` | `POST /campaigns`, `PATCH/DELETE /campaigns/{campaignId}` |
+| `suppressions:read` | `GET /suppressions` |
+| `suppressions:write` | `POST /suppressions`, `DELETE /suppressions/{suppressionId}` |
 
-Every other endpoint requires cookie auth — see the next section. As a rule of thumb: **anything that mutates project, workspace, template, subscriber, webhook or audit-log state is cookie-only**, because role-based capabilities key off the user identity that an API key doesn't carry. A key can exercise only a fixed allowlist of capabilities — `send.transactional`, `broadcast` and `subscribers.write` — so a capability outside it is refused even on an endpoint mounted for both auth schemes.
+Dashboard presets when creating a key:
+- **Sending only** (default): `send`
+- **Newsletter signup**: `subscribers:write`
+- **Read-only**: `stats:read`, `subscribers:read`, `templates:read`, `segments:read`, `webhooks:read`, `campaigns:read`, `suppressions:read`
+- **Full access**: all 15 scopes
+
+Keys created before v0.9 (or created via API without a `scopes` array) default to `["send", "broadcast", "subscribers:write", "stats:read"]`. Project settings, SMTP/IMAP config, workspace/member management, and API key management remain cookie-only.
 
 ### Errors
 
@@ -38,7 +56,9 @@ Every other endpoint requires cookie auth — see the next section. As a rule of
 |---|---|---|
 | `401` | `{"error":"missing or invalid api key"}` | Header missing or malformed, or a key that doesn't match one in the database. |
 | `401` | `{"error":"invalid api key"}` | Key revoked. |
-| `403` | `{"error":"this action is not permitted with an API key"}` | The endpoint requires a capability outside the API key allowlist. |
+| `403` | `{"error":"api key does not match project"}` | Key belongs to a different project than the `{id}` in the URL. |
+| `403` | `{"error":"this key lacks the <scope> scope"}` | Valid key, but missing the required scope for this endpoint. |
+| `403` | `{"error":"this action is not permitted with an API key"}` | The endpoint is cookie-only (for example project settings or API key management). |
 | `403` | `{"error":"your role does not allow this action"}` | Cookie auth, and your role lacks the capability for this endpoint. |
 
 ## Cookie session (dashboard SPA)
