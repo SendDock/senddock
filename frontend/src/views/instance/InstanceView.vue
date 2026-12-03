@@ -142,8 +142,8 @@ async function save() {
                     ? 'fixed top-[57px] left-0 right-0 bottom-0 z-30 p-4 border-t overflow-y-auto'
                     : 'hidden'
             ]">
-                <RouterLink to="/dashboard" class="hidden md:inline-flex text-sm text-zinc-300 hover:text-white transition mb-6 items-center gap-1">
-                    &larr; Projects
+                <RouterLink :to="appStore.returnPath" class="hidden md:inline-flex text-sm text-zinc-300 hover:text-white transition mb-6 items-center gap-1">
+                    &larr; {{ appStore.returnLabel }}
                 </RouterLink>
 
                 <div class="flex-1"></div>

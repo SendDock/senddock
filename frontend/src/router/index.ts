@@ -215,4 +215,14 @@ router.beforeEach(async (to) => {
   }
 })
 
+router.afterEach((to) => {
+  if (
+    to.path === '/dashboard' ||
+    to.path.startsWith('/projects/') ||
+    to.path.startsWith('/workspaces/')
+  ) {
+    useAppStore().returnPath = to.fullPath
+  }
+})
+
 export default router
