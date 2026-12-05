@@ -6,7 +6,7 @@ All configuration is done via environment variables. For self-hosting deployment
 
 | Variable | Description |
 |----------|-------------|
-| `DATABASE_URL` | PostgreSQL connection string |
+| `DATABASE_URL` | PostgreSQL connection string used by the SendDock runtime process (DML only when `MIGRATIONS_DATABASE_URL` is set). |
 | `JWT_SECRET` | Secret used for JWT session signing **and** the HMAC on click-tracking URLs. Use a random string, min 32 chars (`openssl rand -hex 32`). Rotating it invalidates every active session and every unsubscribe / tracking link signed against it. |
 
 ## Optional
@@ -14,6 +14,7 @@ All configuration is done via environment variables. For self-hosting deployment
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `PORT` | HTTP port the binary listens on inside the container. Not the same as `SENDDOCK_PORT`, which the compose file uses to map the host port. Leave at `8080` unless you know why you're changing it. | `8080` |
+| `MIGRATIONS_DATABASE_URL` | Optional PostgreSQL connection string used only by `entrypoint.sh` when running `goose` migrations (DDL), then unset before starting the runtime server. When unset, migrations fall back to `DATABASE_URL`. See [Database roles](/self-hosting/configuration#database-roles). | _falls back to `DATABASE_URL`_ |
 | `REDIS_URL` | Redis connection string. Rate limiting is backed by Redis, so **always configure it in production / any internet-facing deployment**. Only omit it in ephemeral local/test environments. | — |
 | `FRONTEND_URL` | Browser origin the dashboard is served from in a **split-frontend** setup, used for CORS headers. When set it takes precedence for CORS over the [Public URL](/guide/instance-settings#public-url); when unset, CORS falls back to the Public URL, then to `http://localhost:5173`. On the single-binary self-hosted image the dashboard is already served from the Public URL origin, so leave this unset unless you host the SPA separately. When it starts with `https://`, auth cookies are issued with `Secure: true`. | `http://localhost:5173` |
 | `PUBLIC_URL` | Cloud mode (`CLOUD=true`) only. On self-hosted deployments, set the public URL from the dashboard under **Instance** instead (the environment fallback was removed in v0.9). | _stored in the database_ |
@@ -34,7 +35,9 @@ These are consumed by the bundled `docker-compose.image.yml` / `docker-compose.p
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `POSTGRES_PASSWORD` | Password for the bundled Postgres service. Required — both production composes refuse to start while it is unset or empty, which is why `.env.production.example` ships it empty. Generate with `openssl rand -base64 32`. | — |
+| `POSTGRES_PASSWORD` | Password for the bundled Postgres owner/migration role (`senddock`). Required — both production composes refuse to start while it is unset or empty, which is why `.env.production.example` ships it empty. Generate with `openssl rand -base64 32`. | — |
+| `POSTGRES_APP_PASSWORD` | Optional separate password for the DML-only runtime Postgres role (`senddock_app`) created by the bundled Compose init script. Defaults to `POSTGRES_PASSWORD`. | `$POSTGRES_PASSWORD` |
+| `POSTGRES_APP_USER` | Username for the runtime Postgres role in the bundled Compose files. Existing pre-v0.9 volumes that were initialized without the split-role script can set `POSTGRES_APP_USER=senddock` to keep using the single role until migrating. | `senddock_app` |
 | `SENDDOCK_PORT` | Host port the SendDock container is exposed on. Mapped to `8080` inside the container (which is what `PORT` controls). Set to e.g. `9090` to reach SendDock at `http://host:9090`. | `8080` |
 
 ## Advanced overrides

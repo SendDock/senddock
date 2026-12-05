@@ -39,6 +39,44 @@ The email-logs search uses GIN indexes on `pg_trgm`. The migration `202605281931
 If migration fails with `permission denied to create extension "pg_trgm"`, your DB user lacks privileges. Either run `CREATE EXTENSION pg_trgm;` once as superuser, or grant `CREATE` on the schema to the SendDock user.
 :::
 
+### Database roles
+
+For least privilege, SendDock supports splitting **migration** (DDL) and **runtime** (DML-only) PostgreSQL roles:
+
+- `MIGRATIONS_DATABASE_URL` — used only by `entrypoint.sh` to run `goose` migrations on startup, then unset before `exec ./senddock`.
+- `DATABASE_URL` — used by the SendDock runtime process for normal queries (`SELECT`, `INSERT`, `UPDATE`, `DELETE` only).
+
+If `MIGRATIONS_DATABASE_URL` is unset, migrations fall back to `DATABASE_URL` — existing single-role deployments keep working with no changes.
+
+On fresh deployments using the bundled `docker-compose.image.yml` or `docker-compose.prod.yml`, `scripts/postgres/01-init-roles.sh` automatically creates a non-superuser `senddock_app` role with DML-only grants and default privileges for future migrations.
+
+For an **external PostgreSQL** server (RDS, Neon, Supabase, self-managed Postgres), run once as a superuser or database admin:
+
+```sql
+CREATE ROLE senddock_migrate LOGIN PASSWORD 'replace-with-migrate-password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE ROLE senddock_app     LOGIN PASSWORD 'replace-with-app-password'     NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+
+CREATE DATABASE senddock OWNER senddock_migrate;
+\connect senddock
+
+GRANT CONNECT ON DATABASE senddock TO senddock_app;
+GRANT USAGE ON SCHEMA public TO senddock_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO senddock_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO senddock_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock_migrate IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO senddock_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock_migrate IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO senddock_app;
+```
+
+Then configure both connection strings:
+
+```bash
+MIGRATIONS_DATABASE_URL=postgres://senddock_migrate:<migrate-password>@host:5432/senddock?sslmode=require
+DATABASE_URL=postgres://senddock_app:<app-password>@host:5432/senddock?sslmode=require
+```
+
 ## Redis
 
 Redis powers three things:

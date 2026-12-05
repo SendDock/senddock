@@ -172,7 +172,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 
 #### Phase 0.9-E: Account recovery, DB least privilege & ops CLI
 - [ ] Password reset flow (email token recovery for Cloud and system-mailer self-hosted instances, plus login UI) — Core / Cloud
-- [ ] Database least privilege: split migration (`MIGRATIONS_DATABASE_URL`, DDL) and runtime (`DATABASE_URL`, DML-only) Postgres roles — [#101](https://github.com/SendDock/senddock/issues/101) — Core
+- [x] Database least privilege: split migration (`MIGRATIONS_DATABASE_URL`, DDL) and runtime (`DATABASE_URL`, DML-only) Postgres roles — [#101](https://github.com/SendDock/senddock/issues/101) — Core (on `v0.9`)
 - [ ] `senddock-cli` v1 (admin creation & password reset, migrations, license activation, health check) bundled in the Docker image — [#76](https://github.com/SendDock/senddock/issues/76) — Core
 
 #### Ecosystem (separate repos, independent cadence)
