@@ -16,12 +16,16 @@ COPY --from=frontend /app/frontend/dist ../frontend/dist
 RUN CGO_ENABLED=0 go build \
     -ldflags="-X github.com/senddock/senddock/internal/version.Version=${VERSION}" \
     -o /senddock cmd/server/main.go
+RUN CGO_ENABLED=0 go build \
+    -ldflags="-X github.com/senddock/senddock/internal/version.Version=${VERSION}" \
+    -o /senddock-cli ./cmd/senddock-cli
 RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
 COPY --from=backend /senddock .
+COPY --from=backend /senddock-cli /usr/local/bin/senddock-cli
 COPY --from=backend /go/bin/goose /usr/local/bin/goose
 COPY --from=backend /app/frontend/dist ./frontend/dist
 COPY backend/migrations ./migrations
