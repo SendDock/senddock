@@ -45,6 +45,7 @@ export default defineConfig({
             { text: 'Installation', link: '/self-hosting/installation' },
             { text: 'Configuration', link: '/self-hosting/configuration' },
             { text: 'Rotating Secrets', link: '/self-hosting/rotating-secrets' },
+            { text: 'CLI (senddock-cli)', link: '/self-hosting/cli' },
             { text: 'Updating', link: '/self-hosting/updating' },
             { text: 'Backups & Recovery', link: '/self-hosting/backups' },
             { text: 'Monitoring', link: '/self-hosting/monitoring' },
