@@ -137,6 +137,9 @@ func (s *ProjectService) GetByID(ctx context.Context, projectID, userID string) 
 	})
 }
 
+var ErrSMTPPasswordRequired = errors.New("smtp_password is required")
+var ErrBounceIMAPPasswordRequired = errors.New("password is required to enable IMAP")
+
 func (s *ProjectService) UpdateSMTP(ctx context.Context, projectID, userID, smtpHost string, smtpPort int32, smtpUser, smtpPassword, fromName, fromEmail string, allowInsecureTLS bool) (db.Project, error) {
 	pid, err := uuid.Parse(projectID)
 	if err != nil {
@@ -148,13 +151,20 @@ func (s *ProjectService) UpdateSMTP(ctx context.Context, projectID, userID, smtp
 		return db.Project{}, errors.New("invalid user id")
 	}
 
-	encryptedPass := smtpPassword
+	current, err := s.queries.GetProjectByID(ctx, db.GetProjectByIDParams{ID: pid, UserID: uid})
+	if err != nil {
+		return db.Project{}, errors.New("project not found")
+	}
+
+	encryptedPass := current.SmtpPasswordEncrypted.String
 	if smtpPassword != "" {
 		enc, err := s.encryptSecret(smtpPassword)
 		if err != nil {
 			return db.Project{}, errors.New("failed to encrypt smtp password")
 		}
 		encryptedPass = enc
+	} else if !current.SmtpPasswordEncrypted.Valid || encryptedPass == "" {
+		return db.Project{}, ErrSMTPPasswordRequired
 	}
 
 	return s.queries.UpdateProjectSMTP(ctx, db.UpdateProjectSMTPParams{
@@ -243,6 +253,8 @@ func (s *ProjectService) UpdateBounceIMAP(ctx context.Context, projectID, userID
 			return db.Project{}, err
 		}
 		encrypted = sql.NullString{String: enc, Valid: true}
+	} else if enabled && (!current.BounceImapPasswordEncrypted.Valid || current.BounceImapPasswordEncrypted.String == "") {
+		return db.Project{}, ErrBounceIMAPPasswordRequired
 	}
 
 	hostNS := sql.NullString{}

@@ -163,15 +163,30 @@ async function loadBounceIMAP() {
 }
 
 async function saveBounceIMAP() {
+    if (imapForm.value.port < 1 || imapForm.value.port > 65535) {
+        toast.error('Port must be between 1 and 65535')
+        return
+    }
+    if (imapForm.value.enabled && !imapConfig.value.password_set && !imapForm.value.password) {
+        toast.error('Password is required to enable IMAP')
+        return
+    }
     imapLoading.value = true
     try {
-        await api(`/projects/${props.project.id}/bounce-imap`, {
+        const res = await api<BounceIMAPConfig>(`/projects/${props.project.id}/bounce-imap`, {
             method: 'PUT',
             body: imapForm.value,
         })
+        imapConfig.value = res
+        imapForm.value = {
+            host: res.host ?? '',
+            port: res.port ?? 993,
+            user: res.user ?? '',
+            password: '',
+            folder: res.folder || 'INBOX',
+            enabled: res.enabled,
+        }
         toast.success('Bounce mailbox settings saved')
-        imapForm.value.password = ''
-        loadBounceIMAP()
     } catch (e: any) {
         toast.error(e.message || 'Failed to save IMAP settings')
     } finally {
@@ -391,14 +406,14 @@ async function handleDelete() {
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 max-w-lg">
             <h2 class="text-sm font-medium text-white mb-2">Instance URL</h2>
             <p class="text-xs text-zinc-400 mb-4">
-                Public URL used to build unsubscribe links and tracking pixels in outgoing emails. Set <code class="text-zinc-300">PUBLIC_URL</code> in your environment to change it.
+                Public URL used to build unsubscribe links and tracking pixels in outgoing emails. Change it under <RouterLink to="/instance" class="text-zinc-200 underline hover:text-white">Instance</RouterLink>.
             </p>
             <div class="flex items-center gap-2">
                 <code class="flex-1 px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-white break-all">{{ instanceUrl }}</code>
                 <AppButton type="button" variant="outline" size="sm" @click="copyInstanceUrl">Copy</AppButton>
             </div>
             <p v-if="isLocalhost" class="text-xs text-amber-400 mt-3">
-                Heads up: this URL points to localhost. Unsubscribe links and tracking pixels in outgoing emails won't work outside this machine. Set <code>PUBLIC_URL</code> to your public domain in production.
+                Heads up: this URL points to localhost. Unsubscribe links and tracking pixels in outgoing emails won't work outside this machine. Configure your public domain under Instance in production.
             </p>
         </div>
 

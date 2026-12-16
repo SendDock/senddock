@@ -34,8 +34,13 @@ onMounted(() => {
 })
 
 async function handleSave() {
-    if (!smtpHost.value || !smtpPort.value || !smtpUser.value || !smtpPassword.value) {
-        toast.error('All SMTP fields are required')
+    if (!smtpHost.value || !smtpPort.value || !smtpUser.value || (!hasSmtpConfig.value && !smtpPassword.value)) {
+        toast.error(hasSmtpConfig.value ? 'SMTP host, port, and username are required' : 'All SMTP fields are required')
+        return
+    }
+    const parsedPort = parseInt(smtpPort.value, 10)
+    if (isNaN(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+        toast.error('Port must be between 1 and 65535')
         return
     }
 
@@ -45,7 +50,7 @@ async function handleSave() {
             method: 'PUT',
             body: {
                 smtp_host: smtpHost.value,
-                smtp_port: parseInt(smtpPort.value),
+                smtp_port: parsedPort,
                 smtp_user: smtpUser.value,
                 smtp_password: smtpPassword.value,
                 from_name: fromName.value,
@@ -53,6 +58,7 @@ async function handleSave() {
                 smtp_allow_insecure_tls: smtpAllowInsecureTls.value,
             },
         })
+        smtpPassword.value = ''
         toast.success('SMTP settings saved')
         emit('updated')
     } catch (e: any) {
@@ -95,7 +101,13 @@ async function handleTest() {
                 </div>
 
                 <AppInput v-model="smtpUser" label="Username" placeholder="you@gmail.com" required />
-                <AppInput v-model="smtpPassword" label="Password" type="password" placeholder="App password or SMTP key" required />
+                <AppInput
+                    v-model="smtpPassword"
+                    label="Password"
+                    type="password"
+                    :placeholder="hasSmtpConfig ? 'Leave blank to keep current password' : 'App password or SMTP key'"
+                    :required="!hasSmtpConfig"
+                />
 
                 <label class="flex items-start gap-3 pt-2">
                     <AppCheckbox v-model="smtpAllowInsecureTls" class="mt-0.5" />
