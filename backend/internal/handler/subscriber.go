@@ -35,6 +35,7 @@ type createSubscriberRequest struct {
 }
 
 type updateSubscriberRequest struct {
+	Name   *string        `json:"name"`
 	Status *string        `json:"status"`
 	Fields map[string]any `json:"fields"`
 }
@@ -180,10 +181,17 @@ func (h *SubscriberHandler) UpdateStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if req.Status == nil && req.Fields == nil {
+	if req.Name == nil && req.Status == nil && req.Fields == nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "nothing to update"})
+		return
+	}
+
+	if req.Status != nil && *req.Status != "active" && *req.Status != "unsubscribed" && *req.Status != "pending" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
 		return
 	}
 
@@ -205,13 +213,17 @@ func (h *SubscriberHandler) UpdateStatus(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	if req.Status != nil {
-		if *req.Status != "active" && *req.Status != "unsubscribed" && *req.Status != "pending" {
+	if req.Name != nil {
+		subscriber, err = h.subscriberService.UpdateName(r.Context(), subscriberID, projectID, *req.Name)
+		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(errorResponse{Error: "subscriber not found"})
 			return
 		}
+	}
+
+	if req.Status != nil {
 		subscriber, err = h.subscriberService.UpdateStatus(r.Context(), subscriberID, projectID, *req.Status)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")

@@ -89,6 +89,7 @@ const addFieldErrors = ref<Record<string, string>>({})
 
 const showEditModal = ref(false)
 const editingSubscriber = ref<Subscriber | null>(null)
+const editName = ref('')
 const editFields = ref<Record<string, any>>({})
 const editTags = ref<string[]>([])
 const editLoading = ref(false)
@@ -304,6 +305,7 @@ async function handleAdd() {
 
 function openEditModal(sub: Subscriber) {
     editingSubscriber.value = sub
+    editName.value = sub.name || ''
     editFields.value = { ...sub.fields }
     editTags.value = [...(sub.tags ?? [])]
     editFieldErrors.value = {}
@@ -324,7 +326,7 @@ async function handleEditFields() {
     try {
         await api(`/projects/${props.project.id}/subscribers/${id}`, {
             method: 'PATCH',
-            body: { fields: editFields.value },
+            body: { name: editName.value, fields: editFields.value },
         })
         await api(`/projects/${props.project.id}/subscribers/${id}/tags`, {
             method: 'PUT',
@@ -684,6 +686,11 @@ onMounted(() => {
 
         <AppModal :show="showEditModal" :title="editingSubscriber ? `Edit ${editingSubscriber.email}` : 'Edit subscriber'" @close="showEditModal = false">
             <form @submit.prevent="handleEditFields" class="space-y-4" novalidate>
+                <div>
+                    <label class="block text-sm font-medium text-zinc-300 mb-1">Name</label>
+                    <input v-model="editName" type="text" placeholder="Jane Doe"
+                        class="w-full px-3 py-2 text-sm bg-zinc-950 border border-zinc-800 rounded-lg text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500 transition" />
+                </div>
                 <SubscriberFieldInputs v-model="editFields" :definitions="fieldDefinitions" :errors="editFieldErrors" />
                 <AppTagInput v-model="editTags" label="Tags" :suggestions="tagSuggestions" />
                 <div v-if="projectNewsletters.length > 0">

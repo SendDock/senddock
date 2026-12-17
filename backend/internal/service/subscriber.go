@@ -167,6 +167,32 @@ func (s *SubscriberService) BulkRemoveTags(ctx context.Context, projectID string
 	})
 }
 
+func (s *SubscriberService) UpdateName(ctx context.Context, subscriberID, projectID, name string) (db.Subscriber, error) {
+	sid, err := uuid.Parse(subscriberID)
+	if err != nil {
+		return db.Subscriber{}, errors.New("invalid subscriber id")
+	}
+	pid, err := uuid.Parse(projectID)
+	if err != nil {
+		return db.Subscriber{}, errors.New("invalid project id")
+	}
+
+	existing, err := s.queries.GetSubscriberByID(ctx, db.GetSubscriberByIDParams{
+		ID:        sid,
+		ProjectID: pid,
+	})
+	if err != nil {
+		return db.Subscriber{}, err
+	}
+
+	return s.queries.UpdateSubscriber(ctx, db.UpdateSubscriberParams{
+		ID:        sid,
+		ProjectID: pid,
+		Name:      strings.TrimSpace(name),
+		Email:     existing.Email,
+	})
+}
+
 func (s *SubscriberService) UpdateFields(ctx context.Context, subscriberID, projectID string, fields map[string]any) (db.Subscriber, error) {
 	sid, err := uuid.Parse(subscriberID)
 	if err != nil {
