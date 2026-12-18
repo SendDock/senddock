@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var ErrCampaignSending = errors.New("cannot delete a campaign while it is sending")
+
 type CampaignService struct {
 	queries *db.Queries
 }
@@ -174,6 +176,16 @@ func (s *CampaignService) Delete(ctx context.Context, campaignID, projectID stri
 	pid, err := uuid.Parse(projectID)
 	if err != nil {
 		return errors.New("invalid project id")
+	}
+	campaign, err := s.queries.GetCampaignByID(ctx, db.GetCampaignByIDParams{
+		ID:        cid,
+		ProjectID: pid,
+	})
+	if err != nil {
+		return errors.New("campaign not found")
+	}
+	if campaign.Status == "sending" {
+		return ErrCampaignSending
 	}
 	rows, err := s.queries.DeleteCampaign(ctx, db.DeleteCampaignParams{
 		ID:        cid,

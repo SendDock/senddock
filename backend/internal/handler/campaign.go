@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -139,8 +140,13 @@ func (h *CampaignHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	err := h.campaignService.Delete(r.Context(), campaignID, projectID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		if errors.Is(err, service.ErrCampaignSending) {
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "campaign not found or already sent"})
+		json.NewEncoder(w).Encode(errorResponse{Error: "campaign not found"})
 		return
 	}
 

@@ -118,7 +118,7 @@ async function loadData() {
 
 function openCreateModal() {
     if (!appStore.publicUrlIsReachable) {
-        toast.error('Configure PUBLIC_URL with your public domain before scheduling campaigns. Recipients need a working unsubscribe link.')
+        toast.error('Configure your Public URL under Instance before scheduling campaigns. Recipients need a working unsubscribe link.')
         return
     }
     if (templates.value.length === 0) {
@@ -307,7 +307,7 @@ onMounted(loadData)
                 <p class="text-sm text-zinc-300 mt-1">Schedule and send email campaigns to your subscribers.</p>
             </div>
             <AppButton size="md" @click="openCreateModal" :disabled="!appStore.publicUrlIsReachable"
-                :title="!appStore.publicUrlIsReachable ? 'Set PUBLIC_URL to a public domain in your .env to enable campaigns' : ''"
+                :title="!appStore.publicUrlIsReachable ? 'Configure a public domain under Instance to enable campaigns' : ''"
                 class="disabled:opacity-40">
                 + New Campaign
             </AppButton>
@@ -315,7 +315,7 @@ onMounted(loadData)
 
         <div v-if="!appStore.publicUrlIsReachable" class="bg-amber-500/5 border border-amber-500/30 text-amber-300 rounded-lg p-4 mb-6 text-sm">
             <p class="font-medium mb-1">Campaigns are disabled</p>
-            <p class="text-amber-300/80">Your instance is reachable only at localhost, so unsubscribe links inside emails would not work for recipients. Set <code class="font-mono">PUBLIC_URL</code> to your public domain in <code class="font-mono">.env</code> and restart the server to enable campaigns.</p>
+            <p class="text-amber-300/80">Your instance is reachable only at localhost, so unsubscribe links inside emails would not work for recipients. Configure your public domain under Instance to enable campaigns.</p>
         </div>
 
         <div v-if="loading" class="text-zinc-400 py-8 text-center">Loading...</div>
@@ -349,7 +349,7 @@ onMounted(loadData)
                                 class="text-xs text-zinc-300 hover:text-white transition cursor-pointer">
                                 Edit
                             </button>
-                            <button @click="confirmDelete(c)"
+                            <button v-if="c.status !== 'sending'" @click="confirmDelete(c)"
                                 class="text-xs text-zinc-300 hover:text-red-400 transition cursor-pointer">
                                 Delete
                             </button>

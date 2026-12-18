@@ -168,6 +168,7 @@ func (s *EmailService) Unsubscribe(ctx context.Context, projectID, subscriberID,
 				"project_id":    pid.String(),
 				"email":         sub.Email,
 				"name":          sub.Name,
+				"status":        "unsubscribed",
 			},
 		})
 	}
