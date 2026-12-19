@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/response"
@@ -100,10 +101,23 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Email = strings.TrimSpace(req.Email)
 	if req.Email == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "email is required"})
+		return
+	}
+	if !isValidEmail(req.Email) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "valid email is required"})
+		return
+	}
+	if req.Status != "" && req.Status != "active" && req.Status != "pending" && req.Status != "unsubscribed" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
 		return
 	}
 

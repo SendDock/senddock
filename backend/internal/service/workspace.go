@@ -20,6 +20,7 @@ const (
 
 var (
 	ErrWorkspaceNotFound       = errors.New("workspace not found")
+	ErrWorkspaceNameRequired   = errors.New("name is required")
 	ErrWorkspaceForbidden      = errors.New("forbidden")
 	ErrWorkspaceOwnerRequired  = errors.New("workspace owner required")
 	ErrWorkspaceHasProjects    = errors.New("workspace still has projects")
@@ -117,7 +118,7 @@ func (s *WorkspaceService) Get(ctx context.Context, workspaceID, userID uuid.UUI
 func (s *WorkspaceService) Rename(ctx context.Context, workspaceID, userID uuid.UUID, name string) (db.Workspace, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return db.Workspace{}, errors.New("name is required")
+		return db.Workspace{}, ErrWorkspaceNameRequired
 	}
 	if err := s.requireOwner(ctx, workspaceID, userID); err != nil {
 		return db.Workspace{}, err

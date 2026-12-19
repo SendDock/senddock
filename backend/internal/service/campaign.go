@@ -126,7 +126,7 @@ func (s *CampaignService) Update(ctx context.Context, campaignID, projectID, tem
 		}
 	}
 
-	return s.queries.UpdateCampaign(ctx, db.UpdateCampaignParams{
+	updated, err := s.queries.UpdateCampaign(ctx, db.UpdateCampaignParams{
 		ID:           cid,
 		ProjectID:    pid,
 		TemplateID:   tid,
@@ -136,6 +136,10 @@ func (s *CampaignService) Update(ctx context.Context, campaignID, projectID, tem
 		Variables:    variables,
 		NewsletterID: nlid,
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.Campaign{}, errors.New("campaign not found or cannot be edited")
+	}
+	return updated, err
 }
 
 func (s *CampaignService) ListByProject(ctx context.Context, projectID string) ([]db.Campaign, error) {

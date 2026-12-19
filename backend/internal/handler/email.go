@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/senddock/senddock/internal/cache"
@@ -153,6 +154,15 @@ func (h *EmailHandler) Send(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(result)
 		return
+	}
+
+	if req.To != "" {
+		req.To = strings.TrimSpace(req.To)
+		if !isValidEmail(req.To) {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: "valid recipient email is required"})
+			return
+		}
 	}
 
 	if req.To != "" && req.TemplateID != "" {

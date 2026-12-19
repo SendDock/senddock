@@ -338,6 +338,8 @@ func writeWorkspaceServiceError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrWorkspaceNameRequired):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrInvalidRole):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrEmailTaken):

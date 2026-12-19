@@ -3,9 +3,13 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
+	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"github.com/senddock/senddock/internal/service"
 )
 
@@ -37,6 +41,12 @@ func (h *WaitlistHandler) Join(w http.ResponseWriter, r *http.Request) {
 	}
 
 	projectID := r.PathValue("id")
+	if _, err := uuid.Parse(projectID); err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "invalid project id"})
+		return
+	}
 
 	var req waitlistJoinRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -46,6 +56,7 @@ func (h *WaitlistHandler) Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Email = strings.TrimSpace(req.Email)
 	if req.Email == "" || !isValidEmail(req.Email) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -56,6 +67,12 @@ func (h *WaitlistHandler) Join(w http.ResponseWriter, r *http.Request) {
 	_, err := h.subscriberService.Create(r.Context(), projectID, req.Email, "", "pending", nil, nil)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+			return
+		}
 		w.WriteHeader(http.StatusConflict)
 		json.NewEncoder(w).Encode(errorResponse{Error: "already on the waitlist"})
 		return

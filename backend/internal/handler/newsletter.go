@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/senddock/senddock/internal/response"
@@ -95,6 +96,10 @@ func (h *NewsletterHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	newsletter, err := h.newsletterService.Update(r.Context(), r.PathValue("newsletterId"), projectID, req.Name, req.Description)
 	if err != nil {
+		if errors.Is(err, service.ErrNewsletterNotFound) {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
