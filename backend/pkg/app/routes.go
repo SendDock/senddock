@@ -26,6 +26,15 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	if a.cache != nil {
 		authHandler.SetLoginLimiter(a.cache)
 	}
+	if sysMailer := service.NewSystemSMTPMailer(service.SystemSMTPConfig{
+		Host:     cfg.SystemSMTPHost,
+		Port:     cfg.SystemSMTPPort,
+		User:     cfg.SystemSMTPUser,
+		Password: cfg.SystemSMTPPassword,
+		From:     cfg.SystemSMTPFrom,
+	}); sysMailer != nil {
+		authHandler.SetPasswordReset(sysMailer, a.corsOrigin)
+	}
 	a.authHandler = authHandler
 
 	projectService := service.NewProjectService(queries, cfg.JWTSecret)
@@ -266,6 +275,9 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 
 	a.handleFunc("POST /api/v1/auth/login", authHandler.Login)
 	a.handleFunc("POST /api/v1/auth/2fa", authHandler.VerifyTwoFactor)
+	a.handleFunc("GET /api/v1/auth/password-reset/status", authHandler.PasswordResetStatus)
+	a.handleFunc("POST /api/v1/auth/forgot-password", authHandler.ForgotPassword)
+	a.handleFunc("POST /api/v1/auth/reset-password", authHandler.ResetPassword)
 
 	if cfg.IsSelfHosted() {
 		slog.Info("mode: self-hosted (registration via setup screen + admin Create user)")
