@@ -280,6 +280,12 @@ func (a *App) SetDeviceGate(g handler.DeviceGate) {
 	}
 }
 
+func (a *App) SetPasswordResetMailer(m service.PasswordResetMailer) {
+	if a.authHandler != nil {
+		a.authHandler.SetPasswordReset(m, a.corsOrigin)
+	}
+}
+
 func (a *App) SetQuotaGate(g service.QuotaGate) {
 	if a.subscribers != nil {
 		a.subscribers.SetQuotaGate(g)

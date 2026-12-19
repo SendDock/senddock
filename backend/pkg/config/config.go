@@ -23,6 +23,11 @@ type Config struct {
 	WatchtowerToken     string
 	TemplateLibraryURL  string
 	WebhookAllowedPorts string
+	SystemSMTPHost      string
+	SystemSMTPPort      int
+	SystemSMTPUser      string
+	SystemSMTPPassword  string
+	SystemSMTPFrom      string
 }
 
 func Load() Config {
@@ -47,6 +52,11 @@ func Load() Config {
 		WatchtowerToken:     strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
 		TemplateLibraryURL:  strings.TrimSpace(getEnv("TEMPLATE_LIBRARY_URL", "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json")),
 		WebhookAllowedPorts: strings.TrimSpace(getEnv("WEBHOOK_ALLOWED_PORTS", "80,443")),
+		SystemSMTPHost:      strings.TrimSpace(getEnv("SYSTEM_SMTP_HOST", "")),
+		SystemSMTPPort:      int(getEnvInt64("SYSTEM_SMTP_PORT", 587)),
+		SystemSMTPUser:      strings.TrimSpace(getEnv("SYSTEM_SMTP_USER", "")),
+		SystemSMTPPassword:  getEnv("SYSTEM_SMTP_PASSWORD", ""),
+		SystemSMTPFrom:      strings.TrimSpace(getEnv("SYSTEM_SMTP_FROM", "")),
 	}
 }
 
