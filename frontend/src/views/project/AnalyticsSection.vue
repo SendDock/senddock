@@ -153,7 +153,7 @@ async function viewCampaign(c: CampaignStat) {
 }
 
 function exportCsv() {
-    window.open(analytics.exportUrl(props.project.id), '_blank')
+    window.open(analytics.exportUrl(props.project.id, fromISO.value, toISO.value, selectedNewsletter.value || undefined), '_blank')
 }
 
 function fmtBucket(iso: string): string {

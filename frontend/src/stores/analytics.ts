@@ -101,8 +101,13 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     function engagement(projectID: string, from: string, to: string, newsletterID?: string) {
         return api<Engagement>(`${base(projectID)}/engagement?${windowParams(from, to, undefined, newsletterID)}`)
     }
-    function exportUrl(projectID: string): string {
-        return `${getApiBase()}${base(projectID)}/export`
+    function exportUrl(projectID: string, from?: string, to?: string, newsletterID?: string): string {
+        const p = new URLSearchParams()
+        if (from) p.set('from', from)
+        if (to) p.set('to', to)
+        if (newsletterID) p.set('newsletter_id', newsletterID)
+        const q = p.toString()
+        return `${getApiBase()}${base(projectID)}/export${q ? `?${q}` : ''}`
     }
 
     const deliverabilityBase = (projectID: string) => `/projects/${projectID}/deliverability`
