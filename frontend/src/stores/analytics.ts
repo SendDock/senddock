@@ -89,22 +89,23 @@ export const useAnalyticsStore = defineStore('analytics', () => {
     function overview(projectID: string, from: string, to: string, segmentID?: string, newsletterID?: string) {
         return api<Overview>(`${base(projectID)}/overview?${windowParams(from, to, segmentID, newsletterID)}`)
     }
-    function campaigns(projectID: string, from: string, to: string, newsletterID?: string) {
-        return api<{ campaigns: CampaignStat[] }>(`${base(projectID)}/campaigns?${windowParams(from, to, undefined, newsletterID)}`)
+    function campaigns(projectID: string, from: string, to: string, segmentID?: string, newsletterID?: string) {
+        return api<{ campaigns: CampaignStat[] }>(`${base(projectID)}/campaigns?${windowParams(from, to, segmentID, newsletterID)}`)
     }
     function campaign(projectID: string, broadcastID: string) {
         return api<CampaignDetail>(`${base(projectID)}/campaigns/${broadcastID}`)
     }
-    function audience(projectID: string, from: string, to: string) {
-        return api<Audience>(`${base(projectID)}/audience?${windowParams(from, to)}`)
+    function audience(projectID: string, from: string, to: string, segmentID?: string) {
+        return api<Audience>(`${base(projectID)}/audience?${windowParams(from, to, segmentID)}`)
     }
-    function engagement(projectID: string, from: string, to: string, newsletterID?: string) {
-        return api<Engagement>(`${base(projectID)}/engagement?${windowParams(from, to, undefined, newsletterID)}`)
+    function engagement(projectID: string, from: string, to: string, segmentID?: string, newsletterID?: string) {
+        return api<Engagement>(`${base(projectID)}/engagement?${windowParams(from, to, segmentID, newsletterID)}`)
     }
-    function exportUrl(projectID: string, from?: string, to?: string, newsletterID?: string): string {
+    function exportUrl(projectID: string, from?: string, to?: string, segmentID?: string, newsletterID?: string): string {
         const p = new URLSearchParams()
         if (from) p.set('from', from)
         if (to) p.set('to', to)
+        if (segmentID) p.set('segment_id', segmentID)
         if (newsletterID) p.set('newsletter_id', newsletterID)
         const q = p.toString()
         return `${getApiBase()}${base(projectID)}/export${q ? `?${q}` : ''}`

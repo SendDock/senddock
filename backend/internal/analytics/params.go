@@ -1,10 +1,15 @@
 package analytics
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
+	"github.com/senddock/senddock/pkg/segments"
 )
 
 func parseWindow(w http.ResponseWriter, r *http.Request) (from, to time.Time, granularity string, ok bool) {
@@ -43,4 +48,25 @@ func parseWindow(w http.ResponseWriter, r *http.Request) (from, to time.Time, gr
 	}
 
 	return from, to, granularity, true
+}
+
+func (h *Handler) parseSegmentParam(w http.ResponseWriter, r *http.Request, projectID string) ([]uuid.UUID, string, bool) {
+	segmentID := strings.TrimSpace(r.URL.Query().Get("segment_id"))
+	if segmentID == "" {
+		return nil, "", true
+	}
+	ids, err := h.segmentSubscriberIDs(r.Context(), projectID, segmentID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			writeError(w, http.StatusNotFound, "segment not found")
+			return nil, "", false
+		}
+		if errors.Is(err, segments.ErrInvalidPredicate) {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return nil, "", false
+		}
+		writeError(w, http.StatusBadRequest, "invalid segment_id")
+		return nil, "", false
+	}
+	return ids, segmentID, true
 }

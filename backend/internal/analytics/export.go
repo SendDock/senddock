@@ -2,7 +2,6 @@ package analytics
 
 import (
 	"encoding/csv"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,34 +16,32 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	args := []any{projectID}
-	where := "WHERE b.project_id = $1"
-
 	q := r.URL.Query()
+	var fromPtr, toPtr *time.Time
 	if q.Get("from") != "" || q.Get("to") != "" || q.Get("range_days") != "" {
 		from, to, _, valid := parseWindow(w, r)
 		if !valid {
 			return
 		}
-		args = append(args, from, to)
-		where += fmt.Sprintf(" AND b.started_at >= $%d AND b.started_at < $%d", len(args)-1, len(args))
+		fromPtr = &from
+		toPtr = &to
 	}
 
-	if newsletterID := strings.TrimSpace(q.Get("newsletter_id")); newsletterID != "" {
+	newsletterID := strings.TrimSpace(q.Get("newsletter_id"))
+	if newsletterID != "" {
 		if _, err := uuid.Parse(newsletterID); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid newsletter_id")
 			return
 		}
-		args = append(args, newsletterID)
-		where += fmt.Sprintf(" AND b.newsletter_id = $%d", len(args))
 	}
 
-	rows, err := h.db.QueryContext(r.Context(), campaignSelect+`
-		`+where+`
-		GROUP BY b.id
-		ORDER BY b.started_at DESC
-		LIMIT 5000
-	`, args...)
+	subIDs, _, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
+	}
+
+	query, args := buildCampaignQuery(projectID, fromPtr, toPtr, newsletterID, subIDs, 5000)
+	rows, err := h.db.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to export campaigns")
 		return

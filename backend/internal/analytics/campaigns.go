@@ -3,12 +3,14 @@ package analytics
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
-	"github.com/senddock/senddock/pkg/auth"
 	"github.com/google/uuid"
+	"github.com/lib/pq"
+	"github.com/senddock/senddock/pkg/auth"
 )
 
 type CampaignStat struct {
@@ -47,6 +49,44 @@ const campaignSelect = `
 	LEFT JOIN email_logs l ON l.broadcast_id = b.id
 `
 
+func buildCampaignQuery(projectID string, from, to *time.Time, newsletterID string, subIDs []uuid.UUID, limit int) (string, []any) {
+	args := []any{projectID}
+	where := "WHERE b.project_id = $1"
+
+	if from != nil && to != nil {
+		args = append(args, *from, *to)
+		where += fmt.Sprintf(" AND b.started_at >= $%d AND b.started_at < $%d", len(args)-1, len(args))
+	}
+	if newsletterID != "" {
+		args = append(args, newsletterID)
+		where += fmt.Sprintf(" AND b.newsletter_id = $%d", len(args))
+	}
+
+	selectClause := campaignSelect
+	if subIDs != nil {
+		args = append(args, pq.Array(subIDs))
+		selectClause = fmt.Sprintf(`
+	SELECT
+		b.id, b.subject, b.status, b.started_at, b.finished_at, COUNT(l.id) AS total_recipients,
+		COUNT(*) FILTER (WHERE l.status = 'sent')        AS sent,
+		COUNT(*) FILTER (WHERE l.status = 'failed')      AS failed,
+		COUNT(*) FILTER (WHERE l.status = 'bounced')     AS bounced,
+		COUNT(*) FILTER (WHERE l.opened_at IS NOT NULL)  AS opened,
+		COUNT(*) FILTER (WHERE l.clicked_at IS NOT NULL) AS clicked
+	FROM broadcasts b
+	JOIN email_logs l ON l.broadcast_id = b.id AND l.subscriber_id = ANY($%d)
+`, len(args))
+	}
+
+	query := fmt.Sprintf(`%s
+		%s
+		GROUP BY b.id
+		ORDER BY b.started_at DESC
+		LIMIT %d
+	`, selectClause, where, limit)
+	return query, args
+}
+
 func (h *Handler) Campaigns(w http.ResponseWriter, r *http.Request) {
 	projectID, ok := h.authorizedProjectFromRequest(w, r)
 	if !ok {
@@ -57,23 +97,21 @@ func (h *Handler) Campaigns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	nlFilter := ""
-	nlArgs := []any{}
-	if newsletterID := strings.TrimSpace(r.URL.Query().Get("newsletter_id")); newsletterID != "" {
+	newsletterID := strings.TrimSpace(r.URL.Query().Get("newsletter_id"))
+	if newsletterID != "" {
 		if _, err := uuid.Parse(newsletterID); err != nil {
 			writeError(w, http.StatusBadRequest, "invalid newsletter_id")
 			return
 		}
-		nlFilter = " AND b.newsletter_id = $4"
-		nlArgs = append(nlArgs, newsletterID)
 	}
 
-	rows, err := h.db.QueryContext(r.Context(), campaignSelect+`
-		WHERE b.project_id = $1 AND b.started_at >= $2 AND b.started_at < $3`+nlFilter+`
-		GROUP BY b.id
-		ORDER BY b.started_at DESC
-		LIMIT 200
-	`, append([]any{projectID, from, to}, nlArgs...)...)
+	subIDs, _, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
+	}
+
+	query, args := buildCampaignQuery(projectID, &from, &to, newsletterID, subIDs, 200)
+	rows, err := h.db.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load campaigns")
 		return
