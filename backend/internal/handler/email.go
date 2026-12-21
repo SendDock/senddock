@@ -287,11 +287,12 @@ func (h *EmailHandler) BatchSend(w http.ResponseWriter, r *http.Request) {
 	failed := 0
 	suppressed := 0
 	for _, rcpt := range req.Recipients {
-		if rcpt.To == "" {
+		to := strings.TrimSpace(rcpt.To)
+		if to == "" || !isValidEmail(to) {
 			failed++
 			continue
 		}
-		err := h.emailService.SendWithTemplate(service.WithAuthorizedProject(r.Context(), projectID), projectID, req.TemplateID, rcpt.To, req.Subject, rcpt.Data, req.HtmlFields)
+		err := h.emailService.SendWithTemplate(service.WithAuthorizedProject(r.Context(), projectID), projectID, req.TemplateID, to, req.Subject, rcpt.Data, req.HtmlFields)
 		if errors.Is(err, service.ErrNotEmailTemplate) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
@@ -444,10 +445,10 @@ func (h *EmailHandler) LogsExport(w http.ResponseWriter, r *http.Request) {
 	for _, l := range logs {
 		row := []string{
 			l.ID.String(),
-			l.ToEmail,
-			l.Subject,
+			csvSafeCell(l.ToEmail),
+			csvSafeCell(l.Subject),
 			l.Status,
-			nullStr(l.Error),
+			csvSafeCell(nullStr(l.Error)),
 			l.SentAt.UTC().Format(time.RFC3339),
 			nullTimeStr(l.OpenedAt),
 			nullTimeStr(l.ClickedAt),
@@ -457,6 +458,17 @@ func (h *EmailHandler) LogsExport(w http.ResponseWriter, r *http.Request) {
 		_ = cw.Write(row)
 	}
 	cw.Flush()
+}
+
+func csvSafeCell(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
 }
 
 func (h *EmailHandler) ListBroadcasts(w http.ResponseWriter, r *http.Request) {

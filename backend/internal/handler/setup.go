@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"sync"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/service"
@@ -12,6 +13,7 @@ import (
 )
 
 type SetupHandler struct {
+	mu          sync.Mutex
 	queries     *db.Queries
 	authService *service.AuthService
 	cfg         config.Config
@@ -37,6 +39,7 @@ func (h *SetupHandler) Status(w http.ResponseWriter, r *http.Request) {
 		"deployment_mode":              h.cfg.DeploymentModeName(),
 		"public_url":                   current.PublicURL,
 		"session_idle_timeout_minutes": current.SessionIdleTimeoutMinutes,
+		"template_library_enabled":     h.cfg.TemplateLibraryURL != "",
 	})
 }
 
@@ -48,6 +51,9 @@ type setupRequest struct {
 }
 
 func (h *SetupHandler) Setup(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
 	count, _ := h.queries.CountUsers(r.Context())
 	if count > 0 {
 		w.Header().Set("Content-Type", "application/json")
