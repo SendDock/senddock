@@ -188,6 +188,11 @@ onBeforeUnmount(stopPendingPolling)
                 <AppAlert :message="error" />
                 <AppInput v-model="email" label="Email" type="email" autocomplete="email" placeholder="your@example.com" required />
                 <AppInput v-model="password" label="Password" type="password" autocomplete="current-password" placeholder="••••••••" required />
+                <div class="flex justify-end -mt-2">
+                    <router-link to="/forgot-password" class="text-xs text-zinc-400 hover:text-white transition">
+                        Forgot password?
+                    </router-link>
+                </div>
                 <AppButton :loading="loading">
                     {{ loading ? 'Signing in...' : 'Sign in' }}
                 </AppButton>
