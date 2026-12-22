@@ -167,6 +167,11 @@ const router = createRouter({
       path: '/',
       redirect: '/dashboard',
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+    },
   ],
 })
 
