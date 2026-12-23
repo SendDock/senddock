@@ -382,3 +382,44 @@ func TestTemplateServiceGeneratesTextBodyOnSave(t *testing.T) {
 		t.Errorf("updated text_body = %q, want it derived from the new html", updated.TextBody)
 	}
 }
+
+func TestSendToSubscriberAndTemplateSubstituteCustomAndSubject(t *testing.T) {
+	fixture := newSendFixture(t, `<p>Plan: {{custom.plan_tier}} ({{subscriber_id}})</p>`, `Plan: {{custom.plan_tier}} ({{subscriber_id}})`)
+	ctx := WithSystemContext(context.Background())
+
+	if _, err := fixture.conn.ExecContext(ctx, `UPDATE subscribers SET metadata = '{"plan_tier":"enterprise"}' WHERE id = $1`, fixture.subscriberID); err != nil {
+		t.Fatalf("update subscriber metadata: %v", err)
+	}
+	if _, err := fixture.conn.ExecContext(ctx, `UPDATE templates SET subject = 'Hi {{name}} on {{custom.plan_tier}} ({{subscriber_id}})' WHERE id = $1`, fixture.templateID); err != nil {
+		t.Fatalf("update template subject: %v", err)
+	}
+
+	if _, err := fixture.service.SendToSubscriber(ctx, fixture.projectID, fixture.subscriberID, fixture.templateID); err != nil {
+		t.Fatalf("SendToSubscriber: %v", err)
+	}
+	rawSub := fixture.server.received(t)
+	msgSub, err := mail.ReadMessage(bytes.NewReader(rawSub))
+	if err != nil {
+		t.Fatalf("read subscriber message: %v", err)
+	}
+	wantSubj := "Hi Ada on enterprise (" + fixture.subscriberID + ")"
+	if got := msgSub.Header.Get("Subject"); got != wantSubj {
+		t.Fatalf("SendToSubscriber subject = %q, want %q", got, wantSubj)
+	}
+	partsSub := parseMessage(t, rawSub)
+	if !strings.Contains(partsSub["text/html"], "Plan: enterprise ("+fixture.subscriberID+")") {
+		t.Fatalf("SendToSubscriber html missing custom/subscriber_id: %q", partsSub["text/html"])
+	}
+
+	if err := fixture.service.SendWithTemplate(ctx, fixture.projectID, fixture.templateID, "ada@example.com", "", nil, nil); err != nil {
+		t.Fatalf("SendWithTemplate: %v", err)
+	}
+	rawTpl := fixture.server.received(t)
+	msgTpl, err := mail.ReadMessage(bytes.NewReader(rawTpl))
+	if err != nil {
+		t.Fatalf("read template message: %v", err)
+	}
+	if got := msgTpl.Header.Get("Subject"); got != wantSubj {
+		t.Fatalf("SendWithTemplate subject = %q, want %q", got, wantSubj)
+	}
+}

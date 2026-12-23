@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { useLicenseStore } from '@/stores/license'
+import { useUsageStore } from '@/stores/usage'
 import { api, ApiError } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
 import AppInput from '@/components/ui/AppInput.vue'
@@ -14,6 +16,8 @@ import TwoFactorSetupModal from '@/components/TwoFactorSetupModal.vue'
 
 const auth = useAuthStore()
 const appStore = useAppStore()
+const licenseStore = useLicenseStore()
+const usageStore = useUsageStore()
 const toast = useToastStore()
 const router = useRouter()
 const mobileNavOpen = ref(false)
@@ -45,10 +49,28 @@ const memberSince = computed(() => {
 })
 
 const planLabel = computed(() => {
+    if (appStore.deploymentMode === 'cloud') {
+        const p = (usageStore.usage?.plan || auth.plan || 'free').toLowerCase()
+        if (p === 'starter') return 'Starter'
+        if (p === 'growth') return 'Growth'
+        if (p === 'scale') return 'Scale'
+        return 'Free'
+    }
+    const tier = licenseStore.tier
+    if (tier === 'team') return 'Team'
+    if (tier === 'pro') return 'Pro'
     const p = auth.plan?.toLowerCase() ?? ''
-    if (p === 'pro') return 'Pro'
     if (p === 'team') return 'Team'
+    if (p === 'pro') return 'Pro'
     return 'Free'
+})
+
+const planBadgeClass = computed(() => {
+    const p = planLabel.value.toLowerCase()
+    if (p === 'team' || p === 'scale') return 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+    if (p === 'growth') return 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+    if (p === 'pro' || p === 'starter') return 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+    return 'bg-zinc-800 text-zinc-300 border-zinc-700'
 })
 
 const passwordsMatch = computed(() => newPassword.value === confirmPassword.value)
@@ -154,6 +176,11 @@ async function copyNewCodes() {
 
 onMounted(async () => {
     if (!auth.email) await auth.checkAuth()
+    if (appStore.deploymentMode === 'cloud') {
+        void usageStore.fetch()
+    } else {
+        void licenseStore.fetch()
+    }
 })
 </script>
 
@@ -212,7 +239,11 @@ onMounted(async () => {
                             </div>
                             <div>
                                 <dt class="text-xs uppercase tracking-wide text-zinc-400 mb-1">Plan</dt>
-                                <dd class="text-white">{{ planLabel }}</dd>
+                                <dd>
+                                    <span :class="['inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full border', planBadgeClass]">
+                                        {{ planLabel }}
+                                    </span>
+                                </dd>
                             </div>
                             <div>
                                 <dt class="text-xs uppercase tracking-wide text-zinc-400 mb-1">Member since</dt>

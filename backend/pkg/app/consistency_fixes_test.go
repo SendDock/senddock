@@ -408,3 +408,155 @@ func TestNegativeValidationAudit(t *testing.T) {
 		t.Fatalf("waitlist missing project id: expected 404, got %d (%s)", wrr.Code, wrr.Body.String())
 	}
 }
+
+func TestWorkspaceValidationJoinedAtAndMissingMember(t *testing.T) {
+	f := newIsolationFixture(t)
+	wsID := f.wsA.id
+	zeroUUID := "00000000-0000-0000-0000-000000000000"
+
+	rr := f.doAsUser(f.wsA.owner, http.MethodPost, fmt.Sprintf("/api/v1/workspaces/%s/users", wsID), map[string]any{
+		"email":    "",
+		"name":     "No Email",
+		"password": "StrongPassword1!",
+		"role":     "developer",
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("create user blank email: expected 400, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodPost, fmt.Sprintf("/api/v1/workspaces/%s/users", wsID), map[string]any{
+		"email":    "weak-pass-" + uuid.NewString()[:8] + "@example.com",
+		"name":     "Weak Pass",
+		"password": "short",
+		"role":     "developer",
+	})
+	if rr.Code != http.StatusBadRequest {
+		t.Fatalf("create user weak password: expected 400, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodPost, fmt.Sprintf("/api/v1/workspaces/%s/members", wsID), map[string]any{
+		"email": f.wsB.viewer.email,
+		"role":  "viewer",
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("add member: expected 201, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	var added struct {
+		JoinedAt string `json:"joined_at"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&added); err != nil {
+		t.Fatalf("decode add member: %v", err)
+	}
+	if added.JoinedAt == "" {
+		t.Fatalf("expected non-empty joined_at on POST /members")
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodPatch, fmt.Sprintf("/api/v1/workspaces/%s/members/%s", wsID, zeroUUID), map[string]any{
+		"role": "admin",
+	})
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("patch missing member: expected 404, got %d (%s)", rr.Code, rr.Body.String())
+	}
+}
+
+func TestListCampaignsIncludesNewsletterID(t *testing.T) {
+	f := newIsolationFixture(t)
+	p := f.wsA.p1
+
+	rr := f.doAsUser(f.wsA.owner, http.MethodPost, fmt.Sprintf("/api/v1/projects/%s/campaigns", p.id), map[string]any{
+		"name":          "Newsletter Targeted Campaign",
+		"template_id":   p.templateID.String(),
+		"scheduled_at":  "2030-06-01T10:00:00Z",
+		"newsletter_id": p.newsletterID.String(),
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create campaign: expected 201, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&created); err != nil {
+		t.Fatalf("decode created campaign: %v", err)
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodGet, fmt.Sprintf("/api/v1/projects/%s/campaigns", p.id), nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("list campaigns: expected 200, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	var listed []struct {
+		ID           string  `json:"id"`
+		NewsletterID *string `json:"newsletter_id"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&listed); err != nil {
+		t.Fatalf("decode listed campaigns: %v", err)
+	}
+	found := false
+	for _, c := range listed {
+		if c.ID == created.ID {
+			found = true
+			if c.NewsletterID == nil || *c.NewsletterID != p.newsletterID.String() {
+				t.Fatalf("expected newsletter_id %s, got %v", p.newsletterID, c.NewsletterID)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("created campaign %s not returned by GET /campaigns", created.ID)
+	}
+}
+
+func TestNewsletterUpdateReturnsActiveCount(t *testing.T) {
+	f := newIsolationFixture(t)
+	p := f.wsA.p1
+
+	rr := f.doAsUser(f.wsA.owner, http.MethodPut, fmt.Sprintf("/api/v1/projects/%s/subscribers/%s/newsletters", p.id, p.subscriberID), map[string]any{
+		"newsletter_ids": []string{p.newsletterID.String()},
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("assign subscriber to newsletter: expected 200, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	rr = f.doAsUser(f.wsA.owner, http.MethodPatch, fmt.Sprintf("/api/v1/projects/%s/newsletters/%s", p.id, p.newsletterID), map[string]any{
+		"name":        "Renamed Newsletter",
+		"description": "Updated description",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("patch newsletter: expected 200, got %d (%s)", rr.Code, rr.Body.String())
+	}
+	var updated struct {
+		ActiveCount int64 `json:"active_count"`
+	}
+	if err := json.NewDecoder(rr.Body).Decode(&updated); err != nil {
+		t.Fatalf("decode patched newsletter: %v", err)
+	}
+	if updated.ActiveCount < 1 {
+		t.Fatalf("expected active_count >= 1 after PATCH newsletter, got %d", updated.ActiveCount)
+	}
+}
+
+func TestSuppressionAddAuditRecordsSource(t *testing.T) {
+	f := newIsolationFixture(t)
+	p := f.wsA.p1
+
+	rr := f.doAsUser(f.wsA.owner, http.MethodPost, fmt.Sprintf("/api/v1/projects/%s/suppressions", p.id), map[string]any{
+		"emails": []string{"audit-source@example.com"},
+		"reason": "manual",
+		"source": "legacy-esp-import",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("add suppression: expected 200, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	var recordedSource string
+	if err := f.app.conn.QueryRowContext(context.Background(), `
+		SELECT COALESCE(metadata->>'source', '')
+		FROM audit_log
+		WHERE project_id = $1 AND action = 'suppression.add'
+		ORDER BY created_at DESC
+		LIMIT 1
+	`, p.id).Scan(&recordedSource); err != nil {
+		t.Fatalf("query suppression audit_log: %v", err)
+	}
+	if recordedSource != "legacy-esp-import" {
+		t.Fatalf("expected audit metadata source=legacy-esp-import, got %q", recordedSource)
+	}
+}

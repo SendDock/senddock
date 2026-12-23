@@ -165,8 +165,9 @@ func (s *CampaignService) ListByProject(ctx context.Context, projectID string) (
 			Status:      r.Status,
 			SentCount:   r.SentCount,
 			FailedCount: r.FailedCount,
-			Variables:   r.Variables,
-			BroadcastID: r.BroadcastID,
+			Variables:    r.Variables,
+			BroadcastID:  r.BroadcastID,
+			NewsletterID: r.NewsletterID,
 		}
 	}
 	return out, nil

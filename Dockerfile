@@ -22,7 +22,7 @@ RUN CGO_ENABLED=0 go build \
 RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
 
 FROM alpine:3.22
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates wget
 WORKDIR /app
 COPY --from=backend /senddock .
 COPY --from=backend /senddock-cli /usr/local/bin/senddock-cli
@@ -33,4 +33,6 @@ COPY entrypoint.sh .
 RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 ENV FRONTEND_DIST_PATH=./frontend/dist
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=5 \
+    CMD wget -qO- http://localhost:8080/health || exit 1
 CMD ["./entrypoint.sh"]

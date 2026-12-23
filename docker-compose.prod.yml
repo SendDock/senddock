@@ -11,18 +11,30 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
       ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-}
       REDIS_URL: redis://redis:6379
-      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      FRONTEND_URL: ${FRONTEND_URL:-}
+      FRONTEND_DIST_PATH: ${FRONTEND_DIST_PATH:-./frontend/dist}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
+      WEBHOOK_ALLOWED_PORTS: ${WEBHOOK_ALLOWED_PORTS:-}
+      DISPOSABLE_DOMAINS_FILE: ${DISPOSABLE_DOMAINS_FILE:-}
       SYSTEM_SMTP_HOST: ${SYSTEM_SMTP_HOST:-}
       SYSTEM_SMTP_PORT: ${SYSTEM_SMTP_PORT:-}
       SYSTEM_SMTP_USER: ${SYSTEM_SMTP_USER:-}
       SYSTEM_SMTP_PASSWORD: ${SYSTEM_SMTP_PASSWORD:-}
       SYSTEM_SMTP_FROM: ${SYSTEM_SMTP_FROM:-}
+      SENDDOCK_WATCHTOWER_URL: ${SENDDOCK_WATCHTOWER_URL:-}
+      SENDDOCK_WATCHTOWER_TOKEN: ${SENDDOCK_WATCHTOWER_TOKEN:-}
       PORT: "8080"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
     restart: unless-stopped
 
   postgres:
@@ -47,18 +59,12 @@ services:
     image: redis:7-alpine
     volumes:
       - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     restart: unless-stopped
-
-  migrate:
-    build: .
-    command: >
-      sh -c "apk add --no-cache curl &&
-        curl -fsSL https://github.com/pressly/goose/releases/download/v3.24.1/goose_linux_x86_64 -o /usr/local/bin/goose &&
-        chmod +x /usr/local/bin/goose &&
-        goose -dir /app/migrations postgres 'postgres://senddock:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/senddock?sslmode=disable' up"
-    depends_on:
-      postgres:
-        condition: service_healthy
 
 volumes:
   pgdata:

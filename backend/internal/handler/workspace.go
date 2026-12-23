@@ -325,7 +325,10 @@ func (h *WorkspaceHandler) RemoveMember(w http.ResponseWriter, r *http.Request) 
 }
 
 func writeWorkspaceServiceError(w http.ResponseWriter, err error) {
+	var valErr service.ValidationError
 	switch {
+	case errors.As(err, &valErr):
+		writeJSONError(w, http.StatusBadRequest, valErr.Error())
 	case errors.Is(err, service.ErrWorkspaceNotFound):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, service.ErrWorkspaceForbidden):
@@ -337,6 +340,8 @@ func writeWorkspaceServiceError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrLastOwner):
 		writeJSONError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
+		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrMemberNotFound):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, service.ErrWorkspaceNameRequired):
 		writeJSONError(w, http.StatusBadRequest, err.Error())

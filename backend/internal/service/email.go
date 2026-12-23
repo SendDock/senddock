@@ -151,9 +151,12 @@ func (s *EmailService) SendToSubscriber(ctx context.Context, projectID, subscrib
 	}
 
 	parts := ensureUnsubscribeFooter(bodyParts{html: template.HtmlBody, text: template.TextBody})
+	parts.html = replaceCustomVariables(parts.html, sub, true)
+	parts.text = replaceCustomVariables(parts.text, sub, false)
 	parts.html = replaceVariables(parts.html, sub)
 	parts.text = replaceVariablesSimple(parts.text, sub)
-	subject := replaceVariablesSimple(template.Subject, sub)
+	subject := replaceCustomVariables(template.Subject, sub, false)
+	subject = replaceVariablesSimple(subject, sub)
 
 	unsubURL := s.unsubURL(pid.String(), sid.String())
 	parts.html = strings.ReplaceAll(parts.html, "{{unsubscribe_url}}", unsubURL)
@@ -523,7 +526,11 @@ func (s *EmailService) SendWithTemplate(ctx context.Context, projectID, template
 
 	var unsubscribeURL string
 	needsSubscriber := strings.Contains(parts.html, "{{unsubscribe_url}}") ||
-		strings.Contains(parts.html, "{{custom.") || strings.Contains(subject, "{{custom.")
+		strings.Contains(parts.html, "{{custom.") || strings.Contains(subject, "{{custom.") ||
+		strings.Contains(parts.html, "{{name}}") || strings.Contains(parts.html, "{{email}}") ||
+		strings.Contains(parts.html, "{{subscriber_id}}") ||
+		strings.Contains(subject, "{{name}}") || strings.Contains(subject, "{{email}}") ||
+		strings.Contains(subject, "{{subscriber_id}}")
 	if needsSubscriber {
 		sub, err := s.queries.GetSubscriberByEmail(ctx, db.GetSubscriberByEmailParams{Email: to, ProjectID: pid})
 		if err == nil {
@@ -531,12 +538,9 @@ func (s *EmailService) SendWithTemplate(ctx context.Context, projectID, template
 			parts.html = replaceCustomVariables(parts.html, sub, true)
 			parts.text = replaceCustomVariables(parts.text, sub, false)
 			subject = replaceCustomVariables(subject, sub, false)
-			parts.html = strings.ReplaceAll(parts.html, "{{name}}", html.EscapeString(sub.Name))
-			parts.html = strings.ReplaceAll(parts.html, "{{email}}", html.EscapeString(sub.Email))
-			parts.html = strings.ReplaceAll(parts.html, "{{subscriber_id}}", sub.ID.String())
-			parts.text = strings.ReplaceAll(parts.text, "{{name}}", sub.Name)
-			parts.text = strings.ReplaceAll(parts.text, "{{email}}", sub.Email)
-			parts.text = strings.ReplaceAll(parts.text, "{{subscriber_id}}", sub.ID.String())
+			parts.html = replaceVariables(parts.html, sub)
+			parts.text = replaceVariablesSimple(parts.text, sub)
+			subject = replaceVariablesSimple(subject, sub)
 		}
 		parts.html = strings.ReplaceAll(parts.html, "{{unsubscribe_url}}", unsubscribeURL)
 		parts.text = strings.ReplaceAll(parts.text, "{{unsubscribe_url}}", unsubscribeURL)

@@ -108,8 +108,18 @@ func (h *NewsletterHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.Audit.LogFromRequest(r, projectID, userID, "newsletter.updated", "newsletter", newsletter.ID.String(), map[string]any{"name": newsletter.Name})
 	}
 
+	var activeCount int64
+	if rows, listErr := h.newsletterService.List(r.Context(), projectID); listErr == nil {
+		for _, row := range rows {
+			if row.ID == newsletter.ID {
+				activeCount = row.ActiveCount
+				break
+			}
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response.FromNewsletter(newsletter, 0))
+	json.NewEncoder(w).Encode(response.FromNewsletter(newsletter, activeCount))
 }
 
 func (h *NewsletterHandler) Delete(w http.ResponseWriter, r *http.Request) {

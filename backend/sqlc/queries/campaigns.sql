@@ -10,7 +10,8 @@ SELECT
     COALESCE(b.sent_count, c.sent_count)::int AS sent_count,
     COALESCE(b.failed_count, c.failed_count)::int AS failed_count,
     c.variables,
-    c.broadcast_id
+    c.broadcast_id,
+    c.newsletter_id
 FROM campaigns c
 LEFT JOIN broadcasts b ON b.id = c.broadcast_id
 WHERE c.project_id = $1
@@ -23,7 +24,8 @@ SELECT
     COALESCE(b.sent_count, c.sent_count)::int AS sent_count,
     COALESCE(b.failed_count, c.failed_count)::int AS failed_count,
     c.variables,
-    c.broadcast_id
+    c.broadcast_id,
+    c.newsletter_id
 FROM campaigns c
 LEFT JOIN broadcasts b ON b.id = c.broadcast_id
 WHERE c.id = $1 AND c.project_id = $2;

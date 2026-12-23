@@ -97,7 +97,8 @@ SELECT
     COALESCE(b.sent_count, c.sent_count)::int AS sent_count,
     COALESCE(b.failed_count, c.failed_count)::int AS failed_count,
     c.variables,
-    c.broadcast_id
+    c.broadcast_id,
+    c.newsletter_id
 FROM campaigns c
 LEFT JOIN broadcasts b ON b.id = c.broadcast_id
 WHERE c.id = $1 AND c.project_id = $2
@@ -109,19 +110,20 @@ type GetCampaignByIDParams struct {
 }
 
 type GetCampaignByIDRow struct {
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	TemplateID  uuid.UUID
-	Name        string
-	Subject     string
-	ScheduledAt time.Time
-	SentAt      sql.NullTime
-	CreatedAt   time.Time
-	Status      string
-	SentCount   int32
-	FailedCount int32
-	Variables   json.RawMessage
-	BroadcastID uuid.NullUUID
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	TemplateID   uuid.UUID
+	Name         string
+	Subject      string
+	ScheduledAt  time.Time
+	SentAt       sql.NullTime
+	CreatedAt    time.Time
+	Status       string
+	SentCount    int32
+	FailedCount  int32
+	Variables    json.RawMessage
+	BroadcastID  uuid.NullUUID
+	NewsletterID uuid.NullUUID
 }
 
 func (q *Queries) GetCampaignByID(ctx context.Context, arg GetCampaignByIDParams) (GetCampaignByIDRow, error) {
@@ -141,6 +143,7 @@ func (q *Queries) GetCampaignByID(ctx context.Context, arg GetCampaignByIDParams
 		&i.FailedCount,
 		&i.Variables,
 		&i.BroadcastID,
+		&i.NewsletterID,
 	)
 	return i, err
 }
@@ -196,7 +199,8 @@ SELECT
     COALESCE(b.sent_count, c.sent_count)::int AS sent_count,
     COALESCE(b.failed_count, c.failed_count)::int AS failed_count,
     c.variables,
-    c.broadcast_id
+    c.broadcast_id,
+    c.newsletter_id
 FROM campaigns c
 LEFT JOIN broadcasts b ON b.id = c.broadcast_id
 WHERE c.project_id = $1
@@ -204,19 +208,20 @@ ORDER BY c.created_at DESC
 `
 
 type ListCampaignsByProjectRow struct {
-	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	TemplateID  uuid.UUID
-	Name        string
-	Subject     string
-	ScheduledAt time.Time
-	SentAt      sql.NullTime
-	CreatedAt   time.Time
-	Status      string
-	SentCount   int32
-	FailedCount int32
-	Variables   json.RawMessage
-	BroadcastID uuid.NullUUID
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	TemplateID   uuid.UUID
+	Name         string
+	Subject      string
+	ScheduledAt  time.Time
+	SentAt       sql.NullTime
+	CreatedAt    time.Time
+	Status       string
+	SentCount    int32
+	FailedCount  int32
+	Variables    json.RawMessage
+	BroadcastID  uuid.NullUUID
+	NewsletterID uuid.NullUUID
 }
 
 func (q *Queries) ListCampaignsByProject(ctx context.Context, projectID uuid.UUID) ([]ListCampaignsByProjectRow, error) {
@@ -242,6 +247,7 @@ func (q *Queries) ListCampaignsByProject(ctx context.Context, projectID uuid.UUI
 			&i.FailedCount,
 			&i.Variables,
 			&i.BroadcastID,
+			&i.NewsletterID,
 		); err != nil {
 			return nil, err
 		}

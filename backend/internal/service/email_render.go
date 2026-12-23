@@ -242,6 +242,7 @@ func replaceVariablesSimple(text string, sub db.Subscriber) string {
 	r := strings.NewReplacer(
 		"{{name}}", sub.Name,
 		"{{email}}", sub.Email,
+		"{{subscriber_id}}", sub.ID.String(),
 	)
 	return r.Replace(text)
 }

@@ -139,7 +139,11 @@ func (h *SuppressionHandler) Add(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil && added > 0 {
-		h.Audit.LogFromRequest(r, pid.String(), userID, "suppression.add", "suppression", "", map[string]any{"added": added, "reason": reason})
+		meta := map[string]any{"added": added, "reason": reason}
+		if req.Source != "" {
+			meta["source"] = req.Source
+		}
+		h.Audit.LogFromRequest(r, pid.String(), userID, "suppression.add", "suppression", "", meta)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
