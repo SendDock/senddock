@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api } from '@/api/client'
 import { useLicenseStore } from '@/stores/license'
 import AppProPaywall from '@/components/ui/AppProPaywall.vue'
@@ -70,6 +70,7 @@ const WORKSPACE_ACTIONS = [
 
 const props = withDefaults(defineProps<{ scope?: 'project' | 'workspace' }>(), { scope: 'project' })
 const route = useRoute()
+const router = useRouter()
 
 const COPY = {
     project: {
@@ -158,8 +159,13 @@ onMounted(fetchList)
 </script>
 
 <template>
-    <div>
-        <div class="flex flex-wrap items-start justify-between gap-3 mb-6">
+    <div :class="scope === 'workspace' ? 'min-h-screen bg-zinc-950 p-4 sm:p-6 md:p-8' : ''">
+        <div :class="scope === 'workspace' ? 'max-w-5xl mx-auto' : ''">
+            <button v-if="scope === 'workspace'" @click="router.push('/dashboard')"
+                class="text-sm text-zinc-300 hover:text-white transition mb-6 inline-flex items-center gap-1 cursor-pointer">
+                &larr; Dashboard
+            </button>
+            <div class="flex flex-wrap items-start justify-between gap-3 mb-6">
             <div>
                 <div class="flex items-center gap-2">
                     <h1 class="text-xl font-semibold text-white">Audit log</h1>
@@ -245,5 +251,6 @@ onMounted(fetchList)
                 :total="total"
                 @change="fetchList" />
         </template>
+        </div>
     </div>
 </template>

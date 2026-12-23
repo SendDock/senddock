@@ -4,6 +4,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 const route = { params: { id: 'the-id' } }
 vi.mock('vue-router', () => ({
     useRoute: () => route,
+    useRouter: () => ({ push: vi.fn() }),
 }))
 
 const apiMock = vi.fn((_url: string) => Promise.resolve({ entries: [], total: 0 }))

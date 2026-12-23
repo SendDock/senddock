@@ -311,7 +311,7 @@ ${b}Next steps${n}
   3. For production, put a reverse proxy with HTTPS in front (Caddy / Nginx / Traefik).
      Guide: https://docs.senddock.dev/self-hosting/installation#reverse-proxy-https
 
-  4. Configure your SMTP relay from the dashboard (Settings → SMTP).
+  4. Configure your SMTP relay from the dashboard (SMTP Settings).
 
      For Pro / Team, activate your license key from the dashboard under
      Instance -> License. It's stored in the database — no env var needed.
@@ -323,7 +323,7 @@ ${b}Next steps${n}
 ${b}Updates${n}
 
   When a new SendDock release lands, an "Update available" badge appears in
-  the dashboard nav. Click it → "Update now" → Watchtower pulls the new
+  the dashboard sidebar. Click it → "Update now" → Watchtower pulls the new
   image and recreates the container. Postgres + Redis volumes are preserved
   (your data stays). Takes ~30–60s.
 
