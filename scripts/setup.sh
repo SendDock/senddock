@@ -14,15 +14,13 @@
 # Environment overrides:
 #   INSTALL_DIR                install directory (default: /opt/senddock)
 #   SENDDOCK_PORT              host port to expose (default: 8080)
-#   SENDDOCK_PUBLIC_URL        deprecated — seeds PUBLIC_URL in .env for
-#                              scripted installs. Removed in v0.9; set the
-#                              public URL from the dashboard instead.
 
 set -euo pipefail
 
 INSTALL_DIR="${INSTALL_DIR:-/opt/senddock}"
 SENDDOCK_PORT="${SENDDOCK_PORT:-8080}"
 COMPOSE_URL="https://raw.githubusercontent.com/SendDock/senddock/main/docker-compose.image.yml"
+INIT_ROLES_URL="https://raw.githubusercontent.com/SendDock/senddock/main/scripts/postgres/01-init-roles.sh"
 
 if [[ -t 1 ]]; then
   b=$(printf '\033[1m'); g=$(printf '\033[32m')
@@ -135,6 +133,16 @@ else
   ok "docker-compose.yml ready."
 fi
 
+mkdir -p scripts/postgres
+if [[ -f scripts/postgres/01-init-roles.sh ]]; then
+  warn "scripts/postgres/01-init-roles.sh already exists — keeping the existing file."
+else
+  say "Downloading scripts/postgres/01-init-roles.sh…"
+  curl -fsSL "$INIT_ROLES_URL" -o scripts/postgres/01-init-roles.sh
+  chmod 755 scripts/postgres/01-init-roles.sh
+  ok "scripts/postgres/01-init-roles.sh ready."
+fi
+
 # --- .env --------------------------------------------------------------------
 
 if [[ -f .env ]]; then
@@ -142,7 +150,9 @@ if [[ -f .env ]]; then
 else
   say "Generating .env with random secrets…"
   JWT_SECRET="$(openssl rand -hex 32)"
+  ENCRYPTION_KEY="$(openssl rand -hex 32)"
   POSTGRES_PASSWORD="$(openssl rand -hex 24)"
+  POSTGRES_APP_PASSWORD="$(openssl rand -hex 24)"
   SENDDOCK_WATCHTOWER_TOKEN="$(openssl rand -hex 32)"
 
   (
@@ -152,12 +162,21 @@ else
 # Secrets and host wiring. Everything else is configured from the dashboard.
 
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+POSTGRES_APP_PASSWORD=${POSTGRES_APP_PASSWORD}
 JWT_SECRET=${JWT_SECRET}
+ENCRYPTION_KEY=${ENCRYPTION_KEY}
 
 SENDDOCK_WATCHTOWER_URL=http://watchtower:8080
 SENDDOCK_WATCHTOWER_TOKEN=${SENDDOCK_WATCHTOWER_TOKEN}
 
 SENDDOCK_PORT=${SENDDOCK_PORT}
+
+# Optional: enable email-based password reset on /forgot-password.
+# SYSTEM_SMTP_HOST=
+# SYSTEM_SMTP_PORT=587
+# SYSTEM_SMTP_USER=
+# SYSTEM_SMTP_PASSWORD=
+# SYSTEM_SMTP_FROM=
 
 # License: activate it from the dashboard under Instance -> License. It is stored
 # in the database; no env var is needed.
@@ -178,16 +197,6 @@ ensure_env_var() {
 
 ensure_env_var SENDDOCK_WATCHTOWER_URL "http://watchtower:8080"
 ensure_env_var SENDDOCK_WATCHTOWER_TOKEN "$(openssl rand -hex 32)"
-
-if [[ -n "${SENDDOCK_PUBLIC_URL:-}" ]]; then
-  warn "SENDDOCK_PUBLIC_URL is deprecated — the public URL is now set from the dashboard and will be removed from .env in v0.9."
-  if grep -qE '^PUBLIC_URL=' .env; then
-    sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=${SENDDOCK_PUBLIC_URL}|" .env
-  else
-    echo "PUBLIC_URL=${SENDDOCK_PUBLIC_URL}" >> .env
-  fi
-  ok "Seeded PUBLIC_URL = ${SENDDOCK_PUBLIC_URL}"
-fi
 
 # --- docker-compose.override.yml (Watchtower) -------------------------------
 
@@ -273,13 +282,10 @@ docker compose ps
 # --- final ------------------------------------------------------------------
 
 host_ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
-dashboard_url="${SENDDOCK_PUBLIC_URL:-}"
-if [[ -z "$dashboard_url" ]]; then
-  if [[ -n "$host_ip" ]]; then
-    dashboard_url="http://${host_ip}:${SENDDOCK_PORT}"
-  else
-    dashboard_url="http://<your-server-ip>:${SENDDOCK_PORT}"
-  fi
+if [[ -n "$host_ip" ]]; then
+  dashboard_url="http://${host_ip}:${SENDDOCK_PORT}"
+else
+  dashboard_url="http://<your-server-ip>:${SENDDOCK_PORT}"
 fi
 
 cat <<EOF
