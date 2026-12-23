@@ -169,7 +169,7 @@ async function handleSend() {
     }
 
     if (sendMode.value === 'broadcast' && !appStore.publicUrlIsReachable) {
-        toast.error('Configure PUBLIC_URL with your public domain before sending broadcasts. Recipients need a working unsubscribe link.')
+        toast.error('Configure your Public URL under Instance before sending broadcasts. Recipients need a working unsubscribe link.')
         return
     }
 
@@ -338,7 +338,7 @@ onMounted(loadData)
                     <div class="flex gap-2 mb-3">
                         <AppFilterChip size="sm" :active="sendMode === 'broadcast'"
                             :disabled="!appStore.publicUrlIsReachable"
-                            :title="!appStore.publicUrlIsReachable ? 'Set PUBLIC_URL to a public domain to enable broadcasts' : ''"
+                            :title="!appStore.publicUrlIsReachable ? 'Configure a public domain under Instance to enable broadcasts' : ''"
                             class="disabled:opacity-40 disabled:cursor-not-allowed"
                             @click="sendMode = 'broadcast'">
                             All subscribers
