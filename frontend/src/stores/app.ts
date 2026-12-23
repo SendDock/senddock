@@ -7,6 +7,7 @@ export const useAppStore = defineStore('app', () => {
     const setupRequired = ref(false)
     const publicUrl = ref('')
     const sessionIdleTimeoutMinutes = ref(120)
+    const templateLibraryEnabled = ref(true)
     const checked = ref(false)
     const returnPath = ref('/dashboard')
 
@@ -22,6 +23,7 @@ export const useAppStore = defineStore('app', () => {
         setupRequired,
         publicUrl,
         sessionIdleTimeoutMinutes,
+        templateLibraryEnabled,
         checked,
         returnPath,
         returnLabel,

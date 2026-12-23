@@ -9,6 +9,7 @@ interface SetupStatus {
   deployment_mode: string
   public_url: string
   session_idle_timeout_minutes: number
+  template_library_enabled?: boolean
 }
 
 const router = createRouter({
@@ -186,6 +187,9 @@ router.beforeEach(async (to) => {
       app.publicUrl = status.public_url || ''
       if (status.session_idle_timeout_minutes > 0) {
         app.sessionIdleTimeoutMinutes = status.session_idle_timeout_minutes
+      }
+      if (typeof status.template_library_enabled === 'boolean') {
+        app.templateLibraryEnabled = status.template_library_enabled
       }
     } catch {
       app.setupRequired = false

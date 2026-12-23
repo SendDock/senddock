@@ -50,7 +50,7 @@ func Load() Config {
 		RateLimitPerMinute: getEnvInt64("RATE_LIMIT_PER_MINUTE", 600),
 		WatchtowerURL:      strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_URL", "")),
 		WatchtowerToken:     strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
-		TemplateLibraryURL:  strings.TrimSpace(getEnv("TEMPLATE_LIBRARY_URL", "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json")),
+		TemplateLibraryURL:  resolveTemplateLibraryURL(),
 		WebhookAllowedPorts: strings.TrimSpace(getEnv("WEBHOOK_ALLOWED_PORTS", "80,443")),
 		SystemSMTPHost:      strings.TrimSpace(getEnv("SYSTEM_SMTP_HOST", "")),
 		SystemSMTPPort:      int(getEnvInt64("SYSTEM_SMTP_PORT", 587)),
@@ -90,6 +90,20 @@ func resolveCloud() bool {
 		return true
 	}
 	return false
+}
+
+func resolveTemplateLibraryURL() string {
+	const defaultURL = "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json"
+	raw, ok := os.LookupEnv("TEMPLATE_LIBRARY_URL")
+	if !ok {
+		return defaultURL
+	}
+	trimmed := strings.TrimSpace(raw)
+	switch strings.ToLower(trimmed) {
+	case "", "off", "disabled", "false":
+		return ""
+	}
+	return trimmed
 }
 
 func getEnv(key, fallback string) string {

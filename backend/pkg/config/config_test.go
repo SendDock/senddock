@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestResolveCloud(t *testing.T) {
 	cases := []struct {
@@ -43,4 +46,32 @@ func TestDeploymentModeName(t *testing.T) {
 	if (Config{IsCloud: true}).IsSelfHosted() {
 		t.Error("a cloud deployment must not report as self-hosted")
 	}
+}
+
+func TestResolveTemplateLibraryURL(t *testing.T) {
+	t.Run("unset uses default", func(t *testing.T) {
+		t.Setenv("TEMPLATE_LIBRARY_URL", "placeholder")
+		if err := os.Unsetenv("TEMPLATE_LIBRARY_URL"); err != nil {
+			t.Fatal(err)
+		}
+		if got := resolveTemplateLibraryURL(); got == "" {
+			t.Fatal("expected default URL when unset")
+		}
+	})
+
+	for _, disabled := range []string{"", "   ", "off", "disabled", "FALSE"} {
+		t.Run("disabled_"+disabled, func(t *testing.T) {
+			t.Setenv("TEMPLATE_LIBRARY_URL", disabled)
+			if got := resolveTemplateLibraryURL(); got != "" {
+				t.Fatalf("expected empty URL for %q, got %q", disabled, got)
+			}
+		})
+	}
+
+	t.Run("custom url", func(t *testing.T) {
+		t.Setenv("TEMPLATE_LIBRARY_URL", " https://internal.example.com/templates.json ")
+		if got := resolveTemplateLibraryURL(); got != "https://internal.example.com/templates.json" {
+			t.Fatalf("unexpected url %q", got)
+		}
+	})
 }
