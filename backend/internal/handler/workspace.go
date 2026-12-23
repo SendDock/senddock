@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/pkg/auth"
@@ -12,9 +13,11 @@ import (
 )
 
 type WorkspaceHandler struct {
-	svc            *service.WorkspaceService
-	projectService *service.ProjectService
-	Audit          *service.AuditService
+	svc                  *service.WorkspaceService
+	projectService       *service.ProjectService
+	Queries              *db.Queries
+	RequireOwnerToCreate bool
+	Audit                *service.AuditService
 }
 
 func NewWorkspaceHandler(svc *service.WorkspaceService, projectService *service.ProjectService) *WorkspaceHandler {
@@ -63,6 +66,10 @@ func (h *WorkspaceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if h.RequireOwnerToCreate && h.Queries != nil && !IsWorkspaceOwner(r.Context(), h.Queries, userID) {
+		writeJSONError(w, http.StatusForbidden, "only a workspace owner can create new workspaces")
+		return
+	}
 
 	var req createWorkspaceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -72,7 +79,13 @@ func (h *WorkspaceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := h.svc.Create(r.Context(), uid, req.Name)
 	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
+		status := http.StatusBadRequest
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
+		} else if errors.Is(err, service.ErrWorkspaceForbidden) {
+			status = http.StatusForbidden
+		}
+		writeJSONError(w, status, err.Error())
 		return
 	}
 

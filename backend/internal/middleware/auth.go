@@ -44,6 +44,19 @@ func Auth(jwtSecret []byte) func(http.Handler) http.Handler {
 				return
 			}
 
+			if step, hasStep := claims["step"]; hasStep && step != "" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				json.NewEncoder(w).Encode(map[string]string{"error": "invalid token type"})
+				return
+			}
+			if typ, hasTyp := claims["typ"].(string); hasTyp && typ != "access" {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				json.NewEncoder(w).Encode(map[string]string{"error": "invalid token type"})
+				return
+			}
+
 			userID, ok := claims["sub"].(string)
 			if !ok {
 				w.Header().Set("Content-Type", "application/json")

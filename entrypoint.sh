@@ -15,6 +15,10 @@ until goose -dir ./migrations postgres "$MIGRATE_URL" up; do
     sleep 3
 done
 
+if [ -n "$MIGRATIONS_DATABASE_URL" ] && command -v senddock-cli >/dev/null 2>&1; then
+    senddock-cli migrate ensure-role
+fi
+
 unset MIGRATIONS_DATABASE_URL MIGRATE_URL
 
 echo "[senddock] Starting server..."

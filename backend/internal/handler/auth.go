@@ -262,7 +262,14 @@ func (h *AuthHandler) VerifyTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	failKey := lockoutKey("2fa_fail:", req.TwoFactorToken)
+	uid, err := h.authService.ParseTwoFactorToken(req.TwoFactorToken)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(errorResponse{Error: "2fa challenge expired — sign in again"})
+		return
+	}
+
+	failKey := lockoutKey("2fa_fail:", uid.String())
 	if h.locked(r.Context(), failKey, max2FAAttempts) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		json.NewEncoder(w).Encode(errorResponse{Error: "too many failed attempts, sign in again"})

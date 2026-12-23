@@ -58,8 +58,10 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	project, err := h.projectService.Create(r.Context(), userID, req.WorkspaceID, req.Name, req.Description)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if err == service.ErrWorkspaceForbidden {
+		if errors.Is(err, service.ErrWorkspaceForbidden) || errors.Is(err, service.ErrCapabilityForbidden) {
 			status = http.StatusForbidden
+		} else if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -351,8 +353,10 @@ func (h *ProjectHandler) UpdateBounceIMAP(w http.ResponseWriter, r *http.Request
 }
 
 func (h *ProjectHandler) GetBounceWebhook(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(auth.UserIDKey).(string)
-	projectID := r.PathValue("id")
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
+		return
+	}
 	project, err := h.projectService.GetByID(r.Context(), projectID, userID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

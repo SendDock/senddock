@@ -23,8 +23,8 @@ interface APIKey {
 }
 
 const ALL_API_KEY_SCOPES = [
-    { value: 'send', label: 'send', desc: 'Transactional and batch send' },
-    { value: 'broadcast', label: 'broadcast', desc: 'Send broadcasts to audience' },
+    { value: 'send', label: 'send', desc: 'Transactional email send' },
+    { value: 'broadcast', label: 'broadcast', desc: 'Send broadcasts and batch sends' },
     { value: 'stats:read', label: 'stats:read', desc: 'Read project stats' },
     { value: 'subscribers:read', label: 'subscribers:read', desc: 'List subscribers, tags, fields, newsletters' },
     { value: 'subscribers:write', label: 'subscribers:write', desc: 'Create, import, update, delete subscribers' },

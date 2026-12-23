@@ -94,11 +94,14 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 	emailHandler.Audit = a.audit
 	suppressionHandler.Audit = a.audit
 	workspaceHandler.Audit = a.audit
+	workspaceHandler.Queries = queries
+	workspaceHandler.RequireOwnerToCreate = cfg.IsSelfHosted()
 
 	releaseService := service.NewReleaseService(a.cache, cfg.DeploymentModeName())
 	releaseHandler := handler.NewReleaseHandler(releaseService)
 
 	waitlistHandler := handler.NewWaitlistHandler(subscriberService, emailService)
+	waitlistHandler.Limiter = a.cache
 	setupHandler := handler.NewSetupHandler(queries, authService, cfg, a.settings)
 
 	authMW := a.authMiddleware
@@ -403,38 +406,52 @@ func (a *App) registerCoreRoutes(emailService *service.EmailService) {
 
 	a.handle("GET /api/v1/version", authMW(http.HandlerFunc(releaseHandler.Get)))
 
-	a.handle("GET /api/v1/update/auto-status", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(a.watchtower.StatusFresh(r.Context()))
-	})))
-
-	a.handle("POST /api/v1/update/trigger", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if !a.watchtower.Configured() {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{"error": "watchtower not configured"})
-			return
-		}
-		status := a.watchtower.StatusFresh(r.Context())
-		if !status.Healthy {
-			w.WriteHeader(http.StatusBadGateway)
-			json.NewEncoder(w).Encode(map[string]string{"error": "watchtower unreachable: " + status.LastError})
-			return
-		}
-
-		go func() {
-			triggerCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-			defer cancel()
-			if err := a.watchtower.Trigger(triggerCtx); err != nil {
-				slog.Error("watchtower trigger failed", "error", err)
-			} else {
-				slog.Info("watchtower trigger accepted")
+	if cfg.IsSelfHosted() {
+		a.handle("GET /api/v1/update/auto-status", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			userID, _ := r.Context().Value(auth.UserIDKey).(string)
+			if !a.IsWorkspaceOwner(r.Context(), userID) {
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{"error": "only a workspace owner can view update status"})
+				return
 			}
-		}()
+			json.NewEncoder(w).Encode(a.watchtower.StatusFresh(r.Context()))
+		})))
 
-		w.WriteHeader(http.StatusAccepted)
-		json.NewEncoder(w).Encode(map[string]string{"message": "update triggered"})
-	})))
+		a.handle("POST /api/v1/update/trigger", authMW(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			userID, _ := r.Context().Value(auth.UserIDKey).(string)
+			if !a.IsWorkspaceOwner(r.Context(), userID) {
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{"error": "only a workspace owner can trigger updates"})
+				return
+			}
+			if !a.watchtower.Configured() {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]string{"error": "watchtower not configured"})
+				return
+			}
+			status := a.watchtower.StatusFresh(r.Context())
+			if !status.Healthy {
+				w.WriteHeader(http.StatusBadGateway)
+				json.NewEncoder(w).Encode(map[string]string{"error": "watchtower unreachable: " + status.LastError})
+				return
+			}
+
+			go func() {
+				triggerCtx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+				defer cancel()
+				if err := a.watchtower.Trigger(triggerCtx); err != nil {
+					slog.Error("watchtower trigger failed", "error", err)
+				} else {
+					slog.Info("watchtower trigger accepted")
+				}
+			}()
+
+			w.WriteHeader(http.StatusAccepted)
+			json.NewEncoder(w).Encode(map[string]string{"message": "update triggered"})
+		})))
+	}
 
 	a.handleFunc("POST /api/v1/auth/refresh", authHandler.Refresh)
 	a.handleFunc("POST /api/v1/auth/logout", authHandler.Logout)

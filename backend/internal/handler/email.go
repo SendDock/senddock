@@ -315,15 +315,12 @@ func (h *EmailHandler) BatchSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EmailHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyAccess(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
 		return
 	}
 
-	err = h.emailService.TestSMTP(r.Context(), projectID)
+	err := h.emailService.TestSMTP(r.Context(), projectID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)

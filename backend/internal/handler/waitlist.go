@@ -7,15 +7,23 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
+	"github.com/senddock/senddock/internal/cache"
 	"github.com/senddock/senddock/internal/service"
+)
+
+const (
+	waitlistRateLimit  = 30
+	waitlistRateWindow = time.Minute
 )
 
 type WaitlistHandler struct {
 	subscriberService *service.SubscriberService
 	emailService      *service.EmailService
+	Limiter           *cache.Redis
 }
 
 func NewWaitlistHandler(subscriberService *service.SubscriberService, emailService *service.EmailService) *WaitlistHandler {
@@ -48,6 +56,16 @@ func (h *WaitlistHandler) Join(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if h.Limiter != nil {
+		if count, err := h.Limiter.Increment(r.Context(), "rl:waitlist:"+projectID, waitlistRateWindow); err == nil && count > waitlistRateLimit {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusTooManyRequests)
+			json.NewEncoder(w).Encode(errorResponse{Error: "rate limit exceeded"})
+			return
+		}
+	}
+
 	var req waitlistJoinRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		w.Header().Set("Content-Type", "application/json")
@@ -67,6 +85,11 @@ func (h *WaitlistHandler) Join(w http.ResponseWriter, r *http.Request) {
 	_, err := h.subscriberService.Create(r.Context(), projectID, req.Email, "", "pending", nil, nil)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			w.WriteHeader(http.StatusPaymentRequired)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
 			w.WriteHeader(http.StatusNotFound)

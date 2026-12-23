@@ -349,6 +349,7 @@ func (s *AuthService) generateTokens(ctx context.Context, userID uuid.UUID) (Aut
 func (s *AuthService) generateAccessToken(userID uuid.UUID) (string, error) {
 	claims := jwt.MapClaims{
 		"sub": userID.String(),
+		"typ": "access",
 		"exp": time.Now().Add(15 * time.Minute).Unix(),
 		"iat": time.Now().Unix(),
 	}
@@ -375,15 +376,25 @@ func hashToken(token string) string {
 	return hex.EncodeToString(hash[:])
 }
 
+func (s *AuthService) twoFactorSecret() []byte {
+	sum := sha256.Sum256(append([]byte("senddock:2fa_pending:"), s.jwtSecret...))
+	return sum[:]
+}
+
 func (s *AuthService) generateTwoFactorToken(userID uuid.UUID) (string, error) {
 	claims := jwt.MapClaims{
 		"sub":  userID.String(),
+		"typ":  "2fa_pending",
 		"step": "2fa_pending",
 		"exp":  time.Now().Add(5 * time.Minute).Unix(),
 		"iat":  time.Now().Unix(),
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(s.jwtSecret)
+	return token.SignedString(s.twoFactorSecret())
+}
+
+func (s *AuthService) ParseTwoFactorToken(raw string) (uuid.UUID, error) {
+	return s.parseTwoFactorToken(raw)
 }
 
 func (s *AuthService) parseTwoFactorToken(raw string) (uuid.UUID, error) {
@@ -391,7 +402,7 @@ func (s *AuthService) parseTwoFactorToken(raw string) (uuid.UUID, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
 			return nil, errors.New("invalid signing method")
 		}
-		return s.jwtSecret, nil
+		return s.twoFactorSecret(), nil
 	})
 	if err != nil || !token.Valid {
 		return uuid.Nil, errors.New("invalid token")

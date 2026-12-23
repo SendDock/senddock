@@ -2,14 +2,17 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/settings"
@@ -373,8 +376,11 @@ func (e *cliEnv) runMigrate(args []string) int {
 	}
 
 	action := args[0]
+	if action == "ensure-role" {
+		return e.runMigrateEnsureRole(args[1:])
+	}
 	if action != "up" && action != "down" && action != "status" {
-		fmt.Fprintf(e.stderr, "unknown migrate action %q (use up, down, or status)\n", action)
+		fmt.Fprintf(e.stderr, "unknown migrate action %q (use up, down, status, or ensure-role)\n", action)
 		return exitUsage
 	}
 
@@ -426,15 +432,120 @@ func (e *cliEnv) runMigrate(args []string) int {
 	return exitOK
 }
 
+func (e *cliEnv) runMigrateEnsureRole(args []string) int {
+	fs := flag.NewFlagSet("migrate ensure-role", flag.ContinueOnError)
+	fs.SetOutput(e.stderr)
+	fs.Usage = func() {
+		fmt.Fprintln(e.stderr, "Usage: senddock-cli migrate ensure-role")
+	}
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return exitOK
+		}
+		return exitUsage
+	}
+
+	migDSN := strings.TrimSpace(e.getenv("MIGRATIONS_DATABASE_URL"))
+	appDSN := strings.TrimSpace(e.getenv("DATABASE_URL"))
+	if migDSN == "" || appDSN == "" {
+		return exitOK
+	}
+
+	migURL, err := url.Parse(migDSN)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "error parsing MIGRATIONS_DATABASE_URL: %v\n", err)
+		return exitSystem
+	}
+	appURL, err := url.Parse(appDSN)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "error parsing DATABASE_URL: %v\n", err)
+		return exitSystem
+	}
+
+	ownerUser := ""
+	if migURL.User != nil {
+		ownerUser = migURL.User.Username()
+	}
+	appUser := ""
+	appPass := ""
+	if appURL.User != nil {
+		appUser = appURL.User.Username()
+		appPass, _ = appURL.User.Password()
+	}
+	if ownerUser == "" || appUser == "" || appUser == ownerUser {
+		return exitOK
+	}
+
+	dbName := strings.TrimPrefix(migURL.Path, "/")
+	if dbName == "" {
+		dbName = strings.TrimPrefix(appURL.Path, "/")
+	}
+	if dbName == "" {
+		return exitOK
+	}
+
+	conn, err := sql.Open("postgres", migDSN)
+	if err != nil {
+		fmt.Fprintf(e.stderr, "error opening migrations database: %v\n", err)
+		return exitSystem
+	}
+	defer conn.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := conn.PingContext(ctx); err != nil {
+		fmt.Fprintf(e.stderr, "error connecting to migrations database: %v\n", err)
+		return exitSystem
+	}
+
+	var exists bool
+	if err := conn.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)`, appUser).Scan(&exists); err != nil {
+		fmt.Fprintf(e.stderr, "error checking role %s: %v\n", appUser, err)
+		return exitSystem
+	}
+	if !exists {
+		stmt := fmt.Sprintf(
+			`CREATE ROLE %s LOGIN PASSWORD %s NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`,
+			pq.QuoteIdentifier(appUser),
+			pq.QuoteLiteral(appPass),
+		)
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			fmt.Fprintf(e.stderr, "error creating role %s: %v\n", appUser, err)
+			return exitSystem
+		}
+		fmt.Fprintf(e.stdout, "Created runtime database role %s\n", appUser)
+	}
+
+	qApp := pq.QuoteIdentifier(appUser)
+	qOwner := pq.QuoteIdentifier(ownerUser)
+	qDB := pq.QuoteIdentifier(dbName)
+	grants := []string{
+		fmt.Sprintf(`GRANT CONNECT ON DATABASE %s TO %s`, qDB, qApp),
+		fmt.Sprintf(`GRANT USAGE ON SCHEMA public TO %s`, qApp),
+		fmt.Sprintf(`GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO %s`, qApp),
+		fmt.Sprintf(`GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO %s`, qApp),
+		fmt.Sprintf(`ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO %s`, qOwner, qApp),
+		fmt.Sprintf(`ALTER DEFAULT PRIVILEGES FOR ROLE %s IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO %s`, qOwner, qApp),
+	}
+	for _, stmt := range grants {
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			fmt.Fprintf(e.stderr, "error applying role grants: %v\n", err)
+			return exitSystem
+		}
+	}
+	return exitOK
+}
+
 func (e *cliEnv) printMigrateHelp() {
 	fmt.Fprint(e.stdout, `Usage:
-  senddock-cli migrate <up|down|status> [--dir <path>]
+  senddock-cli migrate <up|down|status|ensure-role> [--dir <path>]
 
 Uses MIGRATIONS_DATABASE_URL when set, falling back to DATABASE_URL.
 
 Examples:
   senddock-cli migrate status
   senddock-cli migrate up
+  senddock-cli migrate ensure-role
 `)
 }
 

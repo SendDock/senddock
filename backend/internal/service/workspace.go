@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -80,6 +81,11 @@ func (s *WorkspaceService) Create(ctx context.Context, userID uuid.UUID, name st
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return db.Workspace{}, errors.New("name is required")
+	}
+	if s.quota != nil {
+		if err := s.quota.AllowWorkspace(ctx, userID.String()); err != nil {
+			return db.Workspace{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
+		}
 	}
 	// A workspace whose owner row never landed is invisible to everyone: no screen lists
 	// it and no screen can delete it. Both writes go in together.

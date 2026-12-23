@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/google/uuid"
@@ -46,20 +47,20 @@ func (s *ProjectService) Create(ctx context.Context, userID, workspaceID, name, 
 		return db.Project{}, errors.New("invalid workspace id")
 	}
 
-	member, err := s.queries.IsWorkspaceMember(ctx, db.IsWorkspaceMemberParams{
+	member, err := s.queries.GetWorkspaceMember(ctx, db.GetWorkspaceMemberParams{
 		WorkspaceID: wid,
 		UserID:      uid,
 	})
 	if err != nil {
-		return db.Project{}, err
-	}
-	if !member {
 		return db.Project{}, ErrWorkspaceForbidden
+	}
+	if !RoleHasCapability(member.Role, CapProjectSettings) {
+		return db.Project{}, ErrCapabilityForbidden
 	}
 
 	if s.quota != nil {
 		if err := s.quota.AllowProject(ctx, workspaceID); err != nil {
-			return db.Project{}, err
+			return db.Project{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
 		}
 	}
 

@@ -60,7 +60,7 @@ func (s *SubscriberService) Create(ctx context.Context, projectID, email, name, 
 
 	if s.quota != nil {
 		if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
-			return db.Subscriber{}, err
+			return db.Subscriber{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
 		}
 	}
 
@@ -267,6 +267,12 @@ func (s *SubscriberService) BulkImport(ctx context.Context, projectID string, su
 		return ImportResult{}, errors.New("invalid project id")
 	}
 
+	if s.quota != nil {
+		if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
+			return ImportResult{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
+		}
+	}
+
 	result := ImportResult{Rejected: []RejectedRow{}}
 	mxCache := make(map[string]bool)
 
@@ -306,6 +312,13 @@ func (s *SubscriberService) BulkImport(ctx context.Context, projectID string, su
 		if err != nil {
 			result.Rejected = append(result.Rejected, RejectedRow{Email: normalized, Name: sub.Name, Reason: err.Error()})
 			continue
+		}
+
+		if s.quota != nil {
+			if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
+				result.Rejected = append(result.Rejected, RejectedRow{Email: normalized, Name: sub.Name, Reason: "quota_exceeded"})
+				continue
+			}
 		}
 
 		created, err := s.queries.CreateSubscriber(ctx, db.CreateSubscriberParams{

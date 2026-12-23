@@ -1,4 +1,4 @@
-include .env
+-include .env
 export
 
 export PATH := $(PATH):$(shell go env GOPATH)/bin

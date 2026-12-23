@@ -77,8 +77,14 @@ var (
 )
 
 func sanitizeCSSBlock(css string) string {
-	cleaned := strings.ReplaceAll(css, "</", "")
-	cleaned = unsafeCSSRe.ReplaceAllString(cleaned, "")
+	cleaned := strings.ReplaceAll(css, "<", "")
+	for {
+		next := unsafeCSSRe.ReplaceAllString(cleaned, "")
+		if next == cleaned {
+			break
+		}
+		cleaned = next
+	}
 	return "<style>" + cleaned + "</style>"
 }
 

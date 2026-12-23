@@ -77,8 +77,12 @@ func (h *SubscriberHandler) Import(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.subscriberService.BulkImport(r.Context(), projectID, subscribers, opts)
 	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(status)
 		json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 		return
 	}
@@ -126,6 +130,11 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if errors.Is(err, service.ErrFieldValidation) {
 			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			w.WriteHeader(http.StatusPaymentRequired)
 			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 			return
 		}

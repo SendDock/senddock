@@ -239,9 +239,11 @@ func deliverSMTPConn(conn net.Conn, host, user, pass, from, to string, msg []byt
 		}
 	}
 
-	auth := smtp.PlainAuth("", user, pass, host)
-	if err = client.Auth(auth); err != nil {
-		return fmt.Errorf("smtp auth failed: %w", err)
+	if user != "" || pass != "" {
+		auth := smtp.PlainAuth("", user, pass, host)
+		if err = client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp auth failed: %w", err)
+		}
 	}
 
 	if err = client.Mail(from); err != nil {

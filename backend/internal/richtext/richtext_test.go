@@ -96,6 +96,8 @@ func TestSanitizePage(t *testing.T) {
 		{"keeps style element content", `<style>.a{color:red}</style><p>x</p>`, []string{`<style>.a{color:red}</style>`, "<p>x</p>"}, nil},
 		{"strips attributes from style element", `<style onload="alert(1)" id="x">.a{color:red}</style><p>x</p>`, []string{`<style>.a{color:red}</style>`}, []string{"onload", "alert"}},
 		{"strips unsafe css directives", `<style>@import url("https://evil.test/x.css"); .a{background:url(javascript:alert(1));width:expression(alert(1))}</style><p>x</p>`, []string{"<style>"}, []string{"@import", "javascript:", "expression("}},
+		{"blocks nested style tag breakout xss", `<style><</` + `/style><img src=x onerror=alert(1)></style><p>ok</p>`, []string{"<p>ok</p>"}, []string{"</style><img", "<img"}},
+		{"blocks nested unsafe css bypass", `<style>.a{background:url(javajavascript:script:alert(1))}</style><p>ok</p>`, []string{"<p>ok</p>"}, []string{"javascript:"}},
 		{"keeps deep headings and images", `<h5>t</h5><img src="https://x.example/logo.png" width="120">`, []string{"<h5>t</h5>", `width="120"`}, nil},
 	}
 	for _, tc := range cases {
