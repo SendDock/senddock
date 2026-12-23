@@ -275,9 +275,10 @@ onMounted(async () => {
                             <div class="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-semibold tracking-wider uppercase mb-2">
                                 {{ isCloud ? 'Growth plan' : 'Team plan' }}
                             </div>
-                            <h2 class="text-base font-semibold text-white mb-1">{{ isCloud ? 'Upgrade to Growth to invite people' : "You're on Pro — upgrade to Team to invite people" }}</h2>
+                            <h2 class="text-base font-semibold text-white mb-1">{{ isCloud ? 'Upgrade to Growth to invite people' : (license.allowsPro ? "You're on Pro — upgrade to Team to invite people" : 'Upgrade to Team to invite people') }}</h2>
                             <p v-if="isCloud" class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Growth plan or higher.</p>
-                            <p v-else class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Your Pro license stays untouched and you keep Analytics, Webhooks and Audit log.</p>
+                            <p v-else-if="license.allowsPro" class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Team includes everything in Pro (Deliverability, Reports and Audit log) plus multi-member workspaces and roles.</p>
+                            <p v-else class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Team includes everything in Pro plus multi-member workspaces and roles.</p>
                         </div>
                         <AppButton size="md" v-if="isCloud" @click="router.push('/billing')"
                             class="shrink-0">

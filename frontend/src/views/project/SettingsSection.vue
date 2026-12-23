@@ -518,9 +518,9 @@ async function handleDelete() {
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 max-w-lg opacity-60">
             <div class="flex items-center gap-2 mb-2">
                 <h2 class="text-sm font-medium text-white">Team Members</h2>
-                <span class="text-xs px-2 py-0.5 bg-zinc-850 text-zinc-300 rounded">PRO</span>
+                <span class="text-xs px-2 py-0.5 bg-zinc-850 text-zinc-300 rounded">TEAM</span>
             </div>
-            <p class="text-xs text-zinc-400">Invite team members and manage roles. Available in the Pro edition.</p>
+            <p class="text-xs text-zinc-400">Invite team members and manage roles from workspace settings. Available on the Team plan.</p>
         </div>
 
         <AppConfirmModal
