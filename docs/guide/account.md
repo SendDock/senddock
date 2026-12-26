@@ -67,6 +67,15 @@ Three-field form: current password, new password, confirm. The new password is c
 
 The current password is verified server-side with bcrypt before the change applies. Changing the password revokes every refresh token issued to the account, so other sessions can't renew once their access token expires (15 minutes) — in practice you sign everyone out, including the browser you changed it from.
 
+### Forgot password (`/forgot-password`)
+
+If you're locked out, click **Forgot password?** on the sign-in screen:
+
+- **Cloud and self-hosted with `SYSTEM_SMTP_*` configured:** sends a single-use reset link valid for 30 minutes to `/reset-password?token=...`. Resetting invalidates previous tokens and revokes all active refresh tokens.
+- **Self-hosted without `SYSTEM_SMTP_*`:** shows the out-of-band recovery command using [`senddock-cli`](/self-hosting/cli) with a one-click copy button.
+
+![The forgot-password recovery screen](/screenshots/forgot-password.png)
+
 ## Billing page (`/billing`)
 
 Open the avatar menu → **Billing**. What you see depends on whether you're self-hosting or on cloud.
