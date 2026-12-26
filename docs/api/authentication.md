@@ -131,6 +131,41 @@ Verifies `current_password` with bcrypt, then validates `new_password` against t
 
 Changing the password revokes every outstanding refresh token, so all other sessions are logged out and their refresh attempts fail. The current access token keeps working until it expires (up to 15 minutes).
 
+### Password reset
+
+Check whether email password recovery is enabled on this instance:
+
+```
+GET /api/v1/auth/password-reset/status
+```
+
+Returns `{"enabled": true}` when a system mailer (`SYSTEM_SMTP_HOST` + `SYSTEM_SMTP_FROM`, or the hosted Cloud mailer) is configured.
+
+Request a single-use 30-minute reset link (always returns `200` regardless of whether the email exists, rate-limited per address):
+
+```
+POST /api/v1/auth/forgot-password
+```
+
+```json
+{
+  "email": "you@example.com"
+}
+```
+
+Complete the reset with the token from the email link (revokes all existing refresh tokens):
+
+```
+POST /api/v1/auth/reset-password
+```
+
+```json
+{
+  "token": "...",
+  "new_password": "..."
+}
+```
+
 ## Two-factor authentication
 
 TOTP with single-use recovery codes. See the dashboard-side flow in [Your account & security → 2FA](../guide/account#two-factor-authentication).

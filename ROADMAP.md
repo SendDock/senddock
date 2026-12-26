@@ -70,7 +70,7 @@
 - [x] Email verification on registration (send code) — cloud sign-up (`/auth/verify`, `/auth/resend-verification`)
 - [x] Verification page
 - [ ] Onboarding flow (additional user info for cloud)
-- [ ] Password reset flow
+- [x] Password reset flow
 - [x] Session expiration — configurable inactivity timeout (5–1440 min) set under **Instance** in the dashboard
 - [x] Account lockout after failed attempts
 
@@ -171,7 +171,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 - [x] Remove deprecated v0.8.0 environment fallbacks (`PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` on self-hosted; `DEPLOYMENT_MODE` in favor of `CLOUD`) — Core (on `v0.9`)
 
 #### Phase 0.9-E: Account recovery, DB least privilege & ops CLI
-- [ ] Password reset flow (email token recovery for Cloud and system-mailer self-hosted instances, plus login UI) — Core / Cloud
+- [x] Password reset flow (email token recovery for Cloud and system-mailer self-hosted instances, plus login UI) — Core / Cloud (on `v0.9`)
 - [x] Database least privilege: split migration (`MIGRATIONS_DATABASE_URL`, DDL) and runtime (`DATABASE_URL`, DML-only) Postgres roles — [#101](https://github.com/SendDock/senddock/issues/101) — Core (on `v0.9`)
 - [x] `senddock-cli` v1 (admin creation & password reset, migrations, license activation, health check) bundled in the Docker image — [#76](https://github.com/SendDock/senddock/issues/76) — Core (on `v0.9`)
 

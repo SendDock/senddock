@@ -28,6 +28,11 @@ All configuration is done via environment variables. For self-hosting deployment
 | `ENCRYPTION_KEYS` | Comma-separated list of encryption keys (**newest first**, min 32 chars each) for zero-downtime key rotation. Takes precedence over `ENCRYPTION_KEY`. New writes always use the first key; reads decrypt with any key in the list and lazily re-encrypt with the newest key. SendDock refuses to boot if configured keys cannot decrypt existing stored data. | — |
 | `JWT_SECRET_PREVIOUS` | Optional previous `JWT_SECRET` accepted during a short grace window when verifying unsubscribe and click-tracking link signatures after rotating `JWT_SECRET`. Sessions are still invalidated immediately. | — |
 | `WEBHOOK_ALLOWED_PORTS` | Comma-separated list of TCP ports allowed for outbound webhook URLs. Requests targeting any other port are rejected unless **Allow private network destinations** is enabled on a self-hosted instance. | `80,443` |
+| `SYSTEM_SMTP_HOST` | Optional SMTP relay hostname used for system emails such as password reset links. When unset on self-hosted instances, the **Forgot password?** page directs admins to `senddock-cli admin reset-password`. | — |
+| `SYSTEM_SMTP_PORT` | SMTP port for `SYSTEM_SMTP_HOST`. | `587` |
+| `SYSTEM_SMTP_USER` | SMTP authentication username for `SYSTEM_SMTP_HOST`. | — |
+| `SYSTEM_SMTP_PASSWORD` | SMTP authentication password for `SYSTEM_SMTP_HOST`. | — |
+| `SYSTEM_SMTP_FROM` | Sender address (`From`) for system emails (required alongside `SYSTEM_SMTP_HOST`). | — |
 
 ## Compose-only (not read by the binary)
 
