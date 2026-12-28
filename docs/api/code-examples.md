@@ -352,8 +352,8 @@ Returns `{"sent": N, "broadcast_id": "uuid"}` once the send has been enqueued fo
 
 ## Add a subscriber
 
-::: warning Use the import endpoint from API-key contexts
-The single-subscriber endpoint `POST /api/v1/projects/{id}/subscribers` is **cookie-only** — API keys cannot call it. To add subscribers from server-side code, post to `/subscribers/import` with a single-element array. Same endpoint scales from one row to tens of thousands. See the [authentication table](./authentication#endpoints-that-accept-api-keys) for the full list of API-key-callable endpoints.
+::: tip Single or bulk adds with scoped API keys
+Both `POST /api/v1/projects/{id}/subscribers` (single subscriber) and `POST /api/v1/projects/{id}/subscribers/import` (array of 1 to tens of thousands with MX/disposable validation) accept an API key carrying the `subscribers:write` scope. See the [scope matrix](./authentication#scopes-and-endpoints-that-accept-api-keys).
 :::
 
 ::: code-group
@@ -431,8 +431,8 @@ Returns `200` with `{imported, duplicates, syntax_invalid, no_mx, disposable, su
 
 ## List subscribers (paginated)
 
-::: warning Cookie auth only
-`GET /subscribers` is cookie-only — a project API key cannot list subscribers (see [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys)). Log in first, then send the session cookie instead of `Authorization: Bearer`. The cURL example uses `-b cookies.txt`; the other examples send the `access_token` cookie you received at login.
+::: tip Cookie auth or `subscribers:read` API key
+`GET /subscribers` accepts either a session cookie or an API key carrying the `subscribers:read` scope (see [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys)). The examples below show cookie auth; you can swap `-b cookies.txt` / the `Cookie` header for `Authorization: Bearer YOUR_API_KEY`.
 :::
 
 ::: code-group

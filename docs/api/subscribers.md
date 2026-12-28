@@ -165,7 +165,7 @@ Apply the same operation to many existing subscribers — the dashboard uses thi
 | `tags` | string[] | required for `add_tags` / `remove_tags` | Non-empty list of tags to add to or remove from every selected subscriber. |
 | `newsletter_id` | string | required for `add_newsletter` / `remove_newsletter` | The [newsletter](/api/newsletters) to add every selected subscriber to (clearing any opt-out) or remove them from. |
 
-Cookie auth only (the role must have `subscribers.write`). For ingesting fresh rows, use [Bulk Import](#bulk-import) — that endpoint takes raw `email`/`name` rows and accepts API keys; this one operates on already-stored subscriber ids.
+Requires cookie auth (`subscribers.write` capability) or an API key with the `subscribers:write` scope. For ingesting fresh rows, use [Bulk Import](#bulk-import) — this endpoint operates on already-stored subscriber ids.
 
 **Response** `200 OK` with `{"message":"success"}`. Subscriber ids that don't belong to the project are silently skipped.
 

@@ -123,8 +123,8 @@ curl -X DELETE "$YOUR_BASE_URL/api/v1/projects/$YOUR_PROJECT_ID/suppressions/01H
 | Status | Cause |
 |---|---|
 | `400` | `emails` array is empty / missing, invalid project id, invalid suppression id. |
-| `401` | Missing or invalid session cookie — these routes are cookie-only, so an API key never authenticates them. |
-| `403` | The role doesn't have `suppressions.write`. |
+| `401` | Missing or invalid session cookie or API key. |
+| `403` | The role lacks `suppressions.write` or the API key lacks `suppressions:read` / `suppressions:write`. |
 | `404` | Project not found, or suppression id not part of this project. |
 
 ## Audit

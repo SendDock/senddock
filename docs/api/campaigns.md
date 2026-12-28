@@ -99,7 +99,7 @@ Reschedules or replaces a `scheduled` campaign. Same body shape as Create:
 
 `name`, `template_id` and `scheduled_at` are required (full replacement, not partial update). `scheduled_at` must be RFC 3339. `variables` and `newsletter_id` are optional and replace the previous values — omitting `newsletter_id` reverts the campaign to all active subscribers.
 
-Only campaigns in `scheduled` status can be patched — once a campaign moves to `sending`, `sent` or `failed`, it's immutable. Cookie auth only; the role must have `campaigns.write` (owners, admins and developers, not viewers).
+Only campaigns in `scheduled` status can be patched — once a campaign moves to `sending`, `sent` or `failed`, it's immutable. Requires either cookie auth with the `campaigns.write` capability (`owner` or `admin`) or an API key holding the `campaigns:write` scope.
 
 **Response** the updated campaign object.
 
