@@ -108,6 +108,7 @@ export default defineConfig({
           items: [
             { text: 'Authentication', link: '/api/authentication' },
             { text: 'TypeScript SDK', link: '/api/sdk' },
+            { text: 'Python SDK', link: '/api/sdk-python' },
             { text: 'Code examples', link: '/api/code-examples' },
             { text: 'Workspaces', link: '/api/workspaces' },
             { text: 'Projects', link: '/api/projects' },

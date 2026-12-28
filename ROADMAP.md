@@ -177,7 +177,7 @@ Analytics in Core, multi-replica safety, Prometheus metrics, multiple newsletter
 
 #### Ecosystem (separate repos, independent cadence)
 - [x] Official TypeScript / Node.js SDK (`@senddock/sdk`) — `senddock-js`
-- [ ] Official Python SDK (`senddock` on PyPI) — [#102](https://github.com/SendDock/senddock/issues/102)
+- [x] Official Python SDK (`senddock` on PyPI) — [#102](https://github.com/SendDock/senddock/issues/102) — `senddock-python`
 - [ ] Official Java SDK (`dev.senddock` on Maven Central) — [#103](https://github.com/SendDock/senddock/issues/103)
 
 ---

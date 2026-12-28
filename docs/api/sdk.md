@@ -9,7 +9,7 @@ npm install @senddock/sdk
 Source lives at [SendDock/senddock-js](https://github.com/SendDock/senddock-js). Zero runtime dependencies, ESM + CJS, Node 18+.
 
 ::: tip Server-side only
-API keys carry full project access — keep them in your backend (API routes, workers, crons), never in browser code.
+Keep API keys in your backend (API routes, workers, crons), never in browser code. Create keys with only the scopes each service needs (`send`, `broadcast`, `subscribers:write`, `stats:read`, etc.).
 :::
 
 ## Setup
@@ -100,7 +100,7 @@ Broadcasts require the instance to have a [public URL](/guide/instance-settings#
 
 ## Importing subscribers
 
-The server-side way to add subscribers ([the single-create endpoint is cookie-only](./subscribers)). One row or tens of thousands, with validation and an exhaustive report:
+Bulk import one row or tens of thousands (requires `subscribers:write`), with validation and an exhaustive report:
 
 ```ts
 const report = await senddock.importSubscribers(
@@ -158,6 +158,6 @@ try {
 
 ## What the SDK covers
 
-API keys intentionally cover the runtime surface: sending, importing subscribers and stats. Configuration — templates, segments, webhooks, campaigns — is managed from the dashboard, where role-based permissions apply. See [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys).
+The SDK wraps the core runtime endpoints: sending, batch sends, broadcasts, subscriber imports, stats, and webhook signature verification. Additional scoped API endpoints (templates, segments, newsletters, webhooks, campaigns, suppressions) can be called directly over REST using a scoped API key — see [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 Found a gap or a bug? Open an issue on [senddock-js](https://github.com/SendDock/senddock-js/issues).

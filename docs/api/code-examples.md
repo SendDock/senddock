@@ -2,8 +2,8 @@
 
 Copy-paste-ready snippets for the most common SendDock operations in **cURL, JavaScript (Node), Python, Java, C# and PHP**.
 
-::: tip Using TypeScript or JavaScript? Skip the boilerplate
-The official [TypeScript SDK](./sdk) wraps all of this in a typed client — auth, retries, timeouts and error handling included. `npm install @senddock/sdk`.
+::: tip Using TypeScript, JavaScript, or Python? Skip the boilerplate
+The official [TypeScript SDK](./sdk) (`npm install @senddock/sdk`) and [Python SDK](./sdk-python) (`pip install git+https://github.com/SendDock/senddock-python.git`) wrap the runtime API in typed clients — auth, retries, timeouts, webhook verification, and error handling included.
 :::
 
 Every example uses three placeholders — replace them once and the rest works:
@@ -14,7 +14,7 @@ Every example uses three placeholders — replace them once and the rest works:
 | `YOUR_API_KEY` | A project-scoped API key (`sk_…`). Create one in **Settings → API Keys**, see the [API Keys API](./api-keys). |
 | `YOUR_PROJECT_ID` | The project UUID. It's the segment after `/projects/` in the dashboard URL. |
 
-The API root is always `${YOUR_BASE_URL}/api/v1`. Authentication is `Authorization: Bearer ${YOUR_API_KEY}` for every endpoint that supports API keys (sending, broadcast, batch, subscribers/import, stats). Cookie-only endpoints are noted on each reference page — full list at [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys).
+The API root is always `${YOUR_BASE_URL}/api/v1`. Authentication is `Authorization: Bearer ${YOUR_API_KEY}` with a key carrying the required scope for each endpoint. Cookie-only endpoints are noted on each reference page — full scope matrix at [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 All request and response bodies are `application/json` unless stated otherwise.
 
