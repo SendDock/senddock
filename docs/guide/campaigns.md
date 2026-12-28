@@ -40,7 +40,7 @@ From the **Campaigns** tab in your project, click **+ New Campaign**, then:
 Click **Create** and it appears in the list. The programmatic equivalent, including the `variables` shape, is in the [Campaigns API reference](/api/campaigns#create-campaign).
 
 ::: tip Permissions & scopes
-Creating, editing, or deleting campaigns requires either a dashboard user role with the `campaigns.write` capability ([Members & roles](./members#roles--capabilities)) or a scoped API key holding `campaigns:write` (`campaigns:read` for listing). See [Authentication → Scopes](/api/authentication#scopes-and-endpoints-that-accept-api-keys).
+Creating, editing, or deleting campaigns requires either a dashboard user role with the `campaigns.write` capability ([Members & roles](./members#roles-capabilities)) or a scoped API key holding `campaigns:write` (`campaigns:read` for listing). See [Authentication → Scopes](/api/authentication#scopes-and-endpoints-that-accept-api-keys).
 :::
 
 ## List Campaigns

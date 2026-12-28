@@ -20,7 +20,7 @@ features:
   - title: Self-Hostable
     details: One command to deploy with Docker. Your data never leaves your servers.
   - title: API-First
-    details: Every feature available via REST API. Cookie auth for the dashboard, API keys for the send, batch, broadcast, stats and import endpoints.
+    details: Every feature available via REST API. Cookie auth for the dashboard, scoped API keys (15 granular scopes + presets) for sending, subscribers, templates, segments, webhooks, campaigns, suppressions, and stats.
   - title: Bring Your Own SMTP
     details: Connect Mailgun, SES, Postmark, your VPS, anything that speaks SMTP. No per-email markup.
   - title: Open + Click Tracking
@@ -28,7 +28,7 @@ features:
   - title: Fields, Tags & Segments
     details: Typed custom fields, free-form tags, and saved segment filters over status, tags and custom.* — target broadcasts at any subset of your list.
   - title: Webhooks
-    details: Seven event types with HMAC-SHA256 signing and exponential-backoff retries. Fully in Core — the free feature set, no license required.
+    details: Eight event types with HMAC-SHA256 signing, SSRF protection, and exponential-backoff retries. Fully in Core — the free feature set, no license required.
   - title: Analytics, free
     details: A tabbed dashboard — Overview, Campaigns, Audience and Engagement — with charts, a date-range picker, per-campaign breakdowns and a click heatmap. Part of Core, no license.
   - title: Deliverability & Reports (Pro)

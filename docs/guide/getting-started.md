@@ -57,7 +57,7 @@ Open **Templates → + New Template**. Write your email in the **Code** tab (HTM
 
 ![The visual drag-and-drop template editor](/screenshots/editor.png)
 
-→ More in [Templates](./templates), including [rich-text variables](./templates#rich-html-variables-opt-in).
+→ More in [Templates](./templates), including [rich-text variables](./templates#rich-html-variables-—-opt-in).
 
 ## 6. Send your first email
 

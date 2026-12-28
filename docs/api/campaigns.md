@@ -109,7 +109,7 @@ Only campaigns in `scheduled` status can be patched — once a campaign moves to
 DELETE /api/v1/projects/{id}/campaigns/{campaignId}
 ```
 
-Deletes a campaign. Only campaigns with `scheduled` status can be deleted. Attempting to delete a campaign that is `sending`, `sent`, or `failed` returns `400 Bad Request`.
+Deletes a campaign in any status (cancels it if still `scheduled`, or removes the historical record if `sent` / `failed`). Returns `404 Not Found` if the campaign does not belong to this project.
 
 **Response** `204 No Content`
 

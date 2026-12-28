@@ -38,7 +38,7 @@ Executes a configuration without saving it (this is what the live preview calls)
 | `dataset` | `subscribers` or `emails`. |
 | `measure` | `count` on either dataset. `emails` also takes the counts `sent`, `opened`, `clicked`, `bounced`, `complained` and the rates `open_rate`, `click_rate`, `bounce_rate`, `spam_rate`, `acceptance`. |
 | `dimensions` | One or two. Two produces a pivot. Allowed keys depend on the dataset — see the schema response. A `custom.<key>` dimension is validated against `^[a-zA-Z0-9_]+$`. |
-| `filter` | Optional [segment predicate](./segments#predicate-shape). |
+| `filter` | Optional [segment predicate](./segments#the-predicate). |
 | `window` | Optional date range + `day` / `week` / `month` granularity for time dimensions. |
 | `viz` | `table`, `pivot`, `bar`, `line`, `area`, `donut`, `pie`. Accepted but not read: the response shape depends only on how many dimensions you pass. |
 

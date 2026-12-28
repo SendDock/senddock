@@ -82,12 +82,13 @@ PUT /api/v1/projects/{id}/smtp
   "smtp_port": 587,
   "smtp_user": "you@gmail.com",
   "smtp_password": "app-password",
+  "smtp_allow_insecure_tls": false,
   "from_name": "My Newsletter",
   "from_email": "noreply@mydomain.com"
 }
 ```
 
-All four fields — `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password` — are required on every update; omitting `smtp_password` returns `400`, it does **not** keep the stored credential. To change only the host/port/user, re-send the current password alongside them.
+All four fields — `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password` — are required on every update; omitting `smtp_password` returns `400`, it does **not** keep the stored credential. To change only the host/port/user, re-send the current password alongside them. `smtp_allow_insecure_tls` defaults to `false` (strict TLS certificate verification). `smtp_host` is validated against the SSRF guard and rejects loopback/private addresses unless **Allow private network destinations** is enabled under **Instance** on a self-hosted deployment.
 
 ## Test SMTP
 

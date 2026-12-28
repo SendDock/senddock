@@ -44,7 +44,7 @@ Keep it well under **0.1%** — Gmail and others start throttling above roughly 
 
 ### Wiring the complaint webhook
 
-It mirrors the [bounce webhook](/guide/bounces#webhook). Each project has a signed URL:
+It mirrors the [bounce webhook](/guide/bounces#_2-public-webhook-endpoint). Each project has a signed URL:
 
 ```
 POST https://your-instance.com/webhooks/complaints/{projectId}

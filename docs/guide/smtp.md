@@ -53,7 +53,7 @@ Replace `your-smtp-host.com` with your actual server (`smtp.gmail.com`, `mail.yo
 
 A port marked **`BLOCKED`** can mean:
 1. Your ISP filters outbound traffic on that port (most common cause on residential connections — see next section)
-2. The SMTP server isn't listening on that port (if you control the server, you can add a listener — see [Self-hosted mail server](#self-hosted-mail-server-opening-extra-ports))
+2. The SMTP server isn't listening on that port (if you control the server, you can add a listener — see [Self-hosted mail server](#self-hosted-mail-server-—-opening-extra-ports))
 3. A firewall on the SMTP server's side drops connections from your IP
 
 To go deeper and verify the port actually serves SMTP (not just accepts TCP), open a manual session — a healthy SMTP listener replies with a `220` banner within ~1s:

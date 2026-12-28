@@ -10,7 +10,7 @@ The composer reads the `{{placeholders}}` out of the selected template and shows
 
 ### Rich-text variables
 
-By default a variable's value is inserted as plain text — see [Templates → Safe by default](/guide/templates#safe-by-default-variables-are-html-escaped). When you want a variable to carry **formatting** (a newsletter body behind a single `{{content}}` tag, say), flip that field's **Text / Rich** toggle to **Rich**. The plain input becomes a small WYSIWYG editor with bold, italic, headings, lists, quotes and links — no HTML to hand-write.
+By default a variable's value is inserted as plain text — see [Templates → Safe by default](/guide/templates#safe-by-default-—-variables-are-html-escaped). When you want a variable to carry **formatting** (a newsletter body behind a single `{{content}}` tag, say), flip that field's **Text / Rich** toggle to **Rich**. The plain input becomes a small WYSIWYG editor with bold, italic, headings, lists, quotes and links — no HTML to hand-write.
 
 ![The rich-text editor on a template variable](/screenshots/send-rich-text.png)
 
@@ -28,7 +28,7 @@ curl -X POST https://your-instance.com/api/v1/projects/{id}/send \
   }'
 ```
 
-Rich values are **sanitized** server-side (formatting and safe links survive; scripts, event handlers and unknown tags are stripped), then inserted as HTML. Everything not in `html_fields` stays escaped, and subscriber-sourced values (`{{name}}`, `{{custom.*}}`) are never eligible — see the [warning in Templates](/guide/templates#rich-html-variables-opt-in). Broadcasts carry the same `html_fields`; scheduled campaigns don't yet.
+Rich values are **sanitized** server-side (formatting and safe links survive; scripts, event handlers and unknown tags are stripped), then inserted as HTML. Everything not in `html_fields` stays escaped, and subscriber-sourced values (`{{name}}`, `{{custom.*}}`) are never eligible — see the [warning in Templates](/guide/templates#rich-html-variables-—-opt-in). Broadcasts carry the same `html_fields`; scheduled campaigns don't yet.
 
 ## Send (`/send`)
 

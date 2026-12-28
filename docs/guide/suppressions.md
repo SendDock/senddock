@@ -37,7 +37,7 @@ In the project's **Suppressions** tab you can:
 
 ## API
 
-The suppression list is managed from the dashboard (Project → **Suppressions** tab) and from the REST API using either **cookie auth** (`suppressions.write` capability for mutations — see [Members & roles](./members#roles--capabilities)) or a **scoped API key** (`suppressions:read` for listing, `suppressions:write` for adding or removing entries).
+The suppression list is managed from the dashboard (Project → **Suppressions** tab) and from the REST API using either **cookie auth** (`suppressions.write` capability for mutations — see [Members & roles](./members#roles-capabilities)) or a **scoped API key** (`suppressions:read` for listing, `suppressions:write` for adding or removing entries).
 
 The full request and response shape for `GET / POST / DELETE /api/v1/projects/{id}/suppressions` lives in the [Suppressions API reference](/api/suppressions). The bounce sources documented in [Bounces](./bounces) write to the same list automatically — you usually only call these endpoints by hand for one-off corrections (a typo'd address that bounced once but should still receive sends, an explicit blocklist you imported from another tool).
 
