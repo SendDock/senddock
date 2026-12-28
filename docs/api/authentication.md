@@ -108,7 +108,8 @@ GET /api/v1/me
   "email": "you@example.com",
   "name": "Your Name",
   "plan": "pro",
-  "created_at": "2026-01-01T00:00:00Z"
+  "created_at": "2026-01-01T00:00:00Z",
+  "totp_enabled": false
 }
 ```
 
@@ -349,3 +350,39 @@ POST /api/v1/setup
 ```
 
 Returns `201 Created` with `{"message":"setup complete"}` and sets login cookies in the same response. Calling this when users already exist returns `403 Forbidden` with `{"error":"setup already completed"}`.
+
+## Instance settings (self-hosted)
+
+Mounted only when `CLOUD` is unset/false. Cookie auth only; requires the caller to be a workspace `owner`.
+
+### Get instance settings
+
+```
+GET /api/v1/instance/settings
+```
+
+```json
+{
+  "public_url": "https://mail.example.com",
+  "session_idle_timeout_minutes": 120,
+  "allow_private_destinations": false
+}
+```
+
+### Update instance settings
+
+```
+PATCH /api/v1/instance/settings
+```
+
+All fields are optional; omitted fields keep their current values:
+
+```json
+{
+  "public_url": "https://mail.example.com",
+  "session_idle_timeout_minutes": 60,
+  "allow_private_destinations": false
+}
+```
+
+`session_idle_timeout_minutes` must be between `5` and `1440`. Changes apply immediately without restarting and write an `instance.settings.updated` audit entry (plus `instance.private_destinations.toggled` when `allow_private_destinations` changes).

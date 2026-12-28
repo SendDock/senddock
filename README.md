@@ -112,7 +112,7 @@ For Dokploy, reverse-proxy setups, Cloudflare Tunnel, source builds, license act
 
 ## Tech stack
 
-- **Backend** — Go 1.25, `net/http` stdlib, [sqlc](https://sqlc.dev) for type-safe queries, [goose](https://github.com/pressly/goose) for migrations.
+- **Backend** — Go 1.27, `net/http` stdlib, [sqlc](https://sqlc.dev) for type-safe queries, [goose](https://github.com/pressly/goose) for migrations.
 - **Frontend** — Vue 3 + TypeScript + Vite, Tailwind CSS 4, Pinia state, GrapesJS visual editor, CodeMirror code editor.
 - **Storage** — PostgreSQL 17, Redis 7 (rate limits + background queue).
 - **Deploy** — single Docker image, multi-arch (amd64 + arm64), Watchtower-ready for self-updates.
@@ -187,7 +187,7 @@ SendDock is **open-core**. The free Core binary in this repo is a complete, prod
 - Audit log — who did what, when, from where
 - Roadmap: team members & roles, SMTP failover, SSO/LDAP, white-label
 
-A license key (Lemon Squeezy) is available at [senddock.dev/pricing](https://senddock.dev/pricing). An empty `SENDDOCK_LICENSE_KEY` keeps the deployment on Core — fully functional, free forever.
+A license key (Lemon Squeezy) is available at [senddock.dev/pricing](https://senddock.dev/pricing) and activated from **Instance → License** in the dashboard (or via `senddock-cli license activate`). Without a license key, SendDock stays on Core — fully functional, free forever.
 
 ---
 
@@ -209,7 +209,7 @@ cd backend && cp .env.example .env && make dev   # http://localhost:8080
 cd frontend && npm install && npm run dev        # http://localhost:5173
 ```
 
-Prerequisites: Go 1.25+, Node 20+, Docker, [goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev).
+Prerequisites: Go 1.27+, Node 20+, Docker, [goose](https://github.com/pressly/goose), [sqlc](https://sqlc.dev).
 
 | Make target | What it does |
 |---|---|

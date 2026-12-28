@@ -92,7 +92,7 @@ If the build fails or the app never becomes healthy, check `docker compose -f do
 
 ## One-click updates from the dashboard (Watchtower)
 
-The dashboard ships with an **"Update available"** badge in the top nav. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://containrrr.dev/watchtower/) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
+The dashboard ships with an **"Update available"** badge in the top nav. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://github.com/nicholas-fedor/watchtower) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
 
 ::: tip Already wired up if you used setup.sh
 The `scripts/setup.sh` installer drops a `docker-compose.override.yml` next to the main compose file with Watchtower fully wired (label-scoped to SendDock, HTTP-API-only, no auto-polling). The "Update now" button works out of the box — no extra steps. Skip the manual block below.

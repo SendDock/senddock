@@ -1,6 +1,6 @@
 # Templates API
 
-All endpoints require cookie authentication.
+Accepts both cookie authentication and scoped API keys (`templates:read` for `GET` endpoints, `templates:write` for mutations and cloning from the library). See [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 ## Create Template
 
@@ -83,3 +83,19 @@ DELETE /api/v1/projects/{id}/templates/{templateId}
 ```
 
 Returns `204 No Content`.
+
+## List Template Library
+
+```
+GET /api/v1/projects/{id}/templates/library
+```
+
+Returns the available starter templates from the configured template library (`TEMPLATE_LIBRARY_URL`, cached in Redis for one hour). Requires `templates:read` when called with an API key.
+
+## Clone Template from Library
+
+```
+POST /api/v1/projects/{id}/templates/library/{libraryId}/use
+```
+
+Fetches the starter template HTML for `libraryId` and saves a new editable `email` template in the project. Returns `201 Created` with the created template object. Requires `templates:write` when called with an API key.

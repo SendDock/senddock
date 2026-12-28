@@ -32,7 +32,15 @@ To rotate an existing `ENCRYPTION_KEY`:
 1. Generate a new key: `openssl rand -hex 32`.
 2. Set `ENCRYPTION_KEYS=<new_key>,<old_key>` (newest first). You may also prefix entries with explicit IDs (`k2:<new_key>,k1:<old_key>`); otherwise SendDock derives a stable key fingerprint automatically.
 3. Restart SendDock. All new writes and lazy re-encryptions use `<new_key>` in versioned format (`v1:<key_id>:<ciphertext>`), while `<old_key>` stays readable.
-4. After every active project has rotated, remove `<old_key>` from `ENCRYPTION_KEYS` (or switch back to `ENCRYPTION_KEY=<new_key>`) and restart. If any row still depends on `<old_key>`, SendDock's startup check will fail loudly so you can put `<old_key>` back before any mail fails.
+4. To re-encrypt every remaining row immediately instead of waiting for lazy re-encryption, run [`senddock-cli secrets rotate`](/self-hosting/cli#secrets-rotate):
+   ```bash
+   # Preview how many rows still use an older key
+   docker compose exec senddock senddock-cli secrets rotate --dry-run
+
+   # Re-encrypt all stored credentials and license keys with the newest key
+   docker compose exec senddock senddock-cli secrets rotate
+   ```
+5. Once all rows are on `<new_key>`, remove `<old_key>` from `ENCRYPTION_KEYS` (or switch back to `ENCRYPTION_KEY=<new_key>`) and restart. If any row still depends on `<old_key>`, SendDock's startup check will fail loudly so you can put `<old_key>` back before any mail fails.
 
 ## Rotating `JWT_SECRET`
 

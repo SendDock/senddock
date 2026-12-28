@@ -1,6 +1,6 @@
 # Campaigns API
 
-Cookie auth only. Campaigns mutate workspace state and require role-based capabilities (`campaigns.write` for create / update / delete) that an API key does not carry — the role is bound to the user identity.
+Accepts both cookie auth (`campaigns.write` capability for mutations) and scoped API keys (`campaigns:read` for listing, `campaigns:write` for create / update / delete). See [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 A campaign is a **scheduled broadcast** — delivered by the same worker as `POST /broadcast`; use `/broadcast` for immediate sends. Unlike `/broadcast`, campaigns accept `newsletter_id` but have no `segment_id` field.
 

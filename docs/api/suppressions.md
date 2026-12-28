@@ -2,9 +2,9 @@
 
 Manage the per-project suppression list — addresses that `/send`, `/send/batch` and `/broadcast` will skip. See the [Suppressions guide](../guide/suppressions) for the conceptual model and how the list interacts with bounces and unsubscribes.
 
-**Cookie auth only.** Suppression management requires the `suppressions.write` capability that an API key (project-scoped, identity-less) does not carry. Use the dashboard, or call from your own UI built on the same login flow.
+Accepts both cookie auth (`suppressions.write` capability for mutations) and scoped API keys (`suppressions:read` for listing, `suppressions:write` for adding or removing entries).
 
-The cURL examples below use `-b cookies.txt` to indicate the cookie jar from a prior `POST /api/v1/auth/login`.
+The cURL examples below use `-b cookies.txt` (or replace with `-H "Authorization: Bearer sk_..."` using a scoped key).
 
 ## List suppressions
 

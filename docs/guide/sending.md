@@ -333,8 +333,8 @@ curl https://your-instance.com/api/v1/projects/{id}/stats \
 
 The send-related endpoints use mixed auth:
 
-- `POST /send`, `POST /send/batch`, `POST /broadcast`, `GET /stats`, `POST /subscribers/import` — accept **both** cookie session and `Authorization: Bearer sk_...` API keys.
-- `GET /logs`, `POST /smtp/test` — **cookie only**. They tie to per-user role capabilities that an API key doesn't carry.
+- `POST /send`, `POST /send/batch` (`send` scope), `POST /broadcast` (`broadcast` scope), `GET /stats` (`stats:read` scope) — accept **both** cookie session and scoped `Authorization: Bearer sk_...` API keys. See [Authentication → Scopes](/api/authentication#scopes-and-endpoints-that-accept-api-keys) for all 15 scopes.
+- `GET /logs`, `GET /logs/export.csv`, `POST /smtp/test` — **cookie only**. They require workspace membership / project-settings capabilities that API keys do not carry.
 
 ## Rate limits and abuse prevention
 

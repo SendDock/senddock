@@ -28,7 +28,7 @@ curl -X POST https://your-instance.com/api/v1/projects/{id}/subscribers/import \
 
 The body is the array itself — **not** wrapped in `{ "rows": [...] }`. Pass `?validate_mx=false` and/or `?validate_disposable=false` as query params to relax validation for sources you already trust.
 
-The single-recipient `POST /subscribers` is cookie-only and used by the dashboard's "+ Add Subscriber" button — for a one-shot programmatic add, just send a one-row import array.
+Both `POST /subscribers` (single recipient) and `POST /subscribers/import` (bulk array) accept cookie auth (`subscribers.write`) and scoped API keys with `subscribers:write`. Reading subscribers, tags, newsletters, and field definitions accepts `subscribers:read`.
 
 For waitlist forms on landing pages, use the public [`/waitlist` endpoint](/api/subscribers#waitlist-public) — no auth required, and it sets the subscriber's status to `pending` instead of `active`.
 

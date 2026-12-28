@@ -1,6 +1,11 @@
 # Subscribers API
 
-All endpoints require cookie authentication, and access is granted by workspace membership rather than project ownership: reads need the caller to be a member of the project's workspace, writes need the `subscribers.write` capability (roles `owner` and `admin`). Two endpoints are exceptions — [Bulk Import](#bulk-import) also accepts an API key, and the [Waitlist](#waitlist-public) endpoint is public and takes no authentication.
+Accepts both **cookie authentication** and **scoped API keys** (`Authorization: Bearer sk_...`):
+
+- **Reads** (`GET /subscribers`, `GET /tags`, `GET /fields`): require workspace membership (cookie) or the `subscribers:read` scope (API key).
+- **Writes** (`POST /subscribers`, `POST /subscribers/bulk`, `PATCH`/`DELETE /subscribers/{subscriberId}`, `POST /subscribers/import`, `PUT /subscribers/{subscriberId}/tags`): require the `subscribers.write` capability (roles `owner` and `admin`) or the `subscribers:write` scope (API key).
+- **Custom field definitions** (`POST`/`PATCH`/`DELETE /fields`): cookie auth only.
+- **[Waitlist](#waitlist-public)**: public, no authentication required.
 
 ## Add Subscriber
 
@@ -73,7 +78,7 @@ Optional filters, combinable:
 POST /api/v1/projects/{id}/subscribers/import
 ```
 
-Imports many subscribers at once with per-row validation. Accepts both cookie auth and API key auth.
+Imports many subscribers at once with per-row validation. Accepts both cookie auth (`subscribers.write`) and API key auth (`subscribers:write`).
 
 ### Request body
 

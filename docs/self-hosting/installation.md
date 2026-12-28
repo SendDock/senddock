@@ -80,8 +80,10 @@ The installer is the canonical [`scripts/setup.sh`](https://github.com/SendDock/
 The fastest path on non-Ubuntu hosts, or when you want to see exactly what's being deployed.
 
 ```bash
-mkdir senddock && cd senddock
+mkdir -p senddock/scripts/postgres && cd senddock
 curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/docker-compose.image.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/scripts/postgres/01-init-roles.sh -o scripts/postgres/01-init-roles.sh
+chmod 755 scripts/postgres/01-init-roles.sh
 ```
 
 Create `.env` next to it:
@@ -89,7 +91,9 @@ Create `.env` next to it:
 ```bash
 cat > .env <<EOF
 POSTGRES_PASSWORD=$(openssl rand -base64 32)
+POSTGRES_APP_PASSWORD=$(openssl rand -base64 32)
 JWT_SECRET=$(openssl rand -hex 32)
+ENCRYPTION_KEY=$(openssl rand -hex 32)
 SENDDOCK_PORT=8080
 EOF
 ```
@@ -117,15 +121,39 @@ JWT_SECRET=change-me-openssl-rand-hex-32
 
 # === OPTIONAL ===
 
+# Separate password for the DML-only runtime Postgres role (senddock_app).
+# Defaults to POSTGRES_PASSWORD when unset.
+# POSTGRES_APP_PASSWORD=change-me-openssl-rand-base64-32
+# Set POSTGRES_APP_USER=senddock if upgrading an existing pre-v0.9 Postgres volume
+# initialized before the split-role init script.
+# POSTGRES_APP_USER=senddock_app
+
+# Dedicated key for encrypting stored SMTP/IMAP credentials and license keys (min 32 chars).
+# Falls back to JWT_SECRET with a startup warning if unset. See /self-hosting/rotating-secrets.
+# ENCRYPTION_KEY=change-me-openssl-rand-hex-32
+# Comma-separated keyring (newest first) for zero-downtime key rotation:
+# ENCRYPTION_KEYS=
+# Optional previous JWT_SECRET for a short grace window on unsubscribe and click links:
+# JWT_SECRET_PREVIOUS=
+
 # Host port to expose. The container always listens on 8080 internally.
 # SENDDOCK_PORT=8080
 
-# Pro / Team license: activate it from the dashboard under Instance -> License.
-# It's stored in the database. The legacy SENDDOCK_LICENSE_KEY env var (removed
-# in v0.9) is no longer needed and is not part of a fresh install.
+# Pro / Team license: activate it from the dashboard under Instance -> License
+# (or via `senddock-cli license activate`). It's stored encrypted in the database.
 
 # Per-IP request cap, rolling 60s window. Default 600. Only enforced with Redis.
 # RATE_LIMIT_PER_MINUTE=600
+
+# Comma-separated TCP ports allowed for outbound webhooks (default: 80,443).
+# WEBHOOK_ALLOWED_PORTS=80,443
+
+# Optional system SMTP relay to enable email-based password reset on /forgot-password.
+# SYSTEM_SMTP_HOST=
+# SYSTEM_SMTP_PORT=587
+# SYSTEM_SMTP_USER=
+# SYSTEM_SMTP_PASSWORD=
+# SYSTEM_SMTP_FROM=
 
 # Watchtower integration for one-click updates from the dashboard.
 # Both must be set together. See ./updating.md#one-click-updates-from-the-dashboard-watchtower
@@ -134,15 +162,15 @@ JWT_SECRET=change-me-openssl-rand-hex-32
 
 # === ADVANCED (escape hatches — rarely needed) ===
 
-# Override the Lemon Squeezy license endpoint. Production default works for everyone.
+# Override the Lemon Squeezy license endpoint (licensedev builds only).
 # SENDDOCK_LICENSE_ENDPOINT=https://api.lemonsqueezy.com/v1
 
 # Override the path the binary serves the SPA from. The official image already
 # sets this correctly inside the container — only touch it for custom builds.
 # FRONTEND_DIST_PATH=/app/frontend/dist
 
-# Path to a newline-separated list of disposable email domains. Replaces the
-# built-in list (does not extend it).
+# Path to a newline-separated list of disposable email domains. Extends the
+# built-in list (adds domains on top of the embedded list).
 # DISPOSABLE_DOMAINS_FILE=/etc/senddock/disposable.txt
 ```
 
@@ -364,7 +392,7 @@ If you prefer not to use Docker at all:
 
 ### Requirements
 
-- Go 1.25+
+- Go 1.27+
 - Node.js 20+
 - PostgreSQL 17+ (with the `pg_trgm` extension — auto-enabled by the migration on first start)
 - Redis 7+

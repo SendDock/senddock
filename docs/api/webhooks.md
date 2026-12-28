@@ -1,6 +1,6 @@
 # Webhooks API
 
-Manage webhook endpoints and inspect their delivery history. Cookie auth required. Part of the free Core — no license needed.
+Manage webhook endpoints and inspect their delivery history. Accepts both cookie auth (`webhooks.write` for mutations) and scoped API keys (`webhooks:read` for reads/deliveries, `webhooks:write` for mutations). Part of the free Core — no license needed.
 
 For payload format, signature verification, retry policy and event reference, see the [Webhooks guide](/guide/webhooks).
 

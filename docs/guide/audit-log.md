@@ -10,9 +10,9 @@ The audit log records every sensitive action taken on a project (and, on Team pl
 |---|---|
 | Project lifecycle | `project.create`, `project.update`, `project.delete` |
 | Unsubscribe page | `project.unsubscribe_template_updated` |
-| Instance settings | `instance.settings.updated` |
+| Instance settings | `instance.settings.updated`, `instance.private_destinations.toggled` |
 | SMTP & deliverability config | `smtp.update`, `bounce_imap.update`, `bounce_token.rotate` |
-| API keys | `api_key.create`, `api_key.revoke` |
+| API keys | `api_key.create`, `api_key.scopes_updated`, `api_key.revoke` |
 | Webhooks | `webhook.create`, `webhook.delete` |
 | Suppressions | `suppression.add`, `suppression.delete` |
 | Subscribers | `subscriber.newsletters_updated`, `subscriber.bulk_delete`, `subscriber.bulk_update_status`, `subscriber.bulk_add_tags`, `subscriber.bulk_remove_tags`, `subscriber.bulk_add_newsletter`, `subscriber.bulk_remove_newsletter` |
