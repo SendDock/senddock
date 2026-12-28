@@ -19,10 +19,13 @@ RUN CGO_ENABLED=0 go build \
 RUN CGO_ENABLED=0 go build \
     -ldflags="-X github.com/senddock/senddock/internal/version.Version=${VERSION}" \
     -o /senddock-cli ./cmd/senddock-cli
-RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
+RUN CGO_ENABLED=0 go install \
+    -tags "no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb" \
+    -ldflags="-s -w" \
+    github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
-FROM alpine:3.22
-RUN apk add --no-cache ca-certificates wget
+FROM alpine:3.24
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates wget
 WORKDIR /app
 COPY --from=backend /senddock .
 COPY --from=backend /senddock-cli /usr/local/bin/senddock-cli

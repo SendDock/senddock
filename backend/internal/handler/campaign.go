@@ -55,12 +55,12 @@ func (h *CampaignHandler) verifyProjectOwner(r *http.Request) (string, error) {
 }
 
 func (h *CampaignHandler) Create(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePublicURL(w) {
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
+	if !ok {
 		return
 	}
 
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
-	if !ok {
+	if !h.requirePublicURL(w) {
 		return
 	}
 
@@ -154,12 +154,12 @@ func (h *CampaignHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CampaignHandler) Update(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePublicURL(w) {
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
+	if !ok {
 		return
 	}
 
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
-	if !ok {
+	if !h.requirePublicURL(w) {
 		return
 	}
 
