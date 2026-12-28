@@ -93,6 +93,16 @@ func newIsolationFixture(t *testing.T) *isoFixture {
 	a.workspaces.SetLicenseGate(allowAllLicenseGate{})
 	t.Cleanup(func() { _ = a.Close() })
 
+	prevSettings := a.settings.Current()
+	nextSettings := prevSettings
+	nextSettings.PublicURL = cfg.PublicURL
+	if _, err := a.settings.Update(context.Background(), nextSettings); err != nil {
+		t.Fatalf("set test public_url: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = a.settings.Update(context.Background(), prevSettings)
+	})
+
 	f := &isoFixture{
 		t:      t,
 		app:    a,
