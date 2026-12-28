@@ -1,6 +1,6 @@
 # Audit log <Badge type="warning" text="Pro" />
 
-The audit log records every sensitive action taken on a project (and, on Team plans, on the workspace itself — workspace and member changes are recorded with a `workspace` target) — who did it, when, against what, and from which IP. Available on Pro and Team. Entries are written on every plan: the license gates **reading** the log, not recording it. Without a Pro license the UI tab is hidden and the endpoint answers `402 Payment Required`, and the actions are still recorded.
+The audit log records every sensitive action taken on a project (and, on Team plans, on the workspace itself — workspace and member changes are recorded with a `workspace` target) — who did it, when, against what, and from which IP. Available on Pro and Team. Entries are written on every plan: the license gates **reading** the log, not recording it. Without a Pro license, the UI tab remains visible and shows a Pro upgrade prompt while the endpoint answers `402 Payment Required`, and actions are still recorded in the database.
 
 ![The audit log with filterable actions](/screenshots/audit-log.png)
 
@@ -10,7 +10,7 @@ The audit log records every sensitive action taken on a project (and, on Team pl
 |---|---|
 | Project lifecycle | `project.create`, `project.update`, `project.delete` |
 | Unsubscribe page | `project.unsubscribe_template_updated` |
-| Instance settings | `instance.settings.updated`, `instance.private_destinations.toggled` |
+| Instance settings (DB-only) | `instance.settings.updated`, `instance.private_destinations.toggled` *(stored with `project_id = NULL`, `workspace_id = NULL` in `audit_log`; not scoped to a single project or workspace view)* |
 | SMTP & deliverability config | `smtp.update`, `bounce_imap.update`, `bounce_token.rotate` |
 | API keys | `api_key.create`, `api_key.scopes_updated`, `api_key.revoke` |
 | Webhooks | `webhook.create`, `webhook.delete` |
@@ -38,7 +38,7 @@ There are two trails, because there are two scopes:
 - **A project's** — open **Audit Log** in the project sidebar. Everything done inside that project: its settings, its keys, its webhooks, its sends.
 - **A workspace's** — open **Workspace audit log** in the workspace menu. Who created, renamed or deleted the workspace, and who was added, promoted or removed. These entries belong to the workspace and not to any one of its projects, so they are listed once here rather than repeated in every project's log — and they are readable even when the workspace has no projects yet.
 
-Filter by action or by date range in either one. Each entry expands to show the metadata JSON.
+Filter by action or by date range in either one. Action metadata is shown inline in the **Details** column (`key=value · key=value`).
 
 ## API
 
@@ -61,11 +61,11 @@ Response:
 {
   "entries": [
     {
-      "id": "01H...",
-      "user_id": "01H...",
+      "id": "b7c9e2f4-1a3d-4e6b-8c02-5f7a9d1e3b40",
+      "user_id": "9d1f4a6c-2b8e-4c31-a5d7-6e8f0b2c4a15",
       "action": "smtp.update",
       "target_type": "project",
-      "target_id": "01H...",
+      "target_id": "4e6b8c02-5f7a-49d1-9e3b-40b7c9e2f4a3",
       "metadata": {
         "smtp_host": "smtp.mailgun.org",
         "smtp_user": "postmaster@acme.com",

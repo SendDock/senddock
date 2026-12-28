@@ -15,7 +15,7 @@ SendDock is an open-source, self-hosted email marketing and transactional platfo
 
 1. Create a **workspace** (free for single-user; multi-member on Team).
 2. Create a **project** — the unit of isolation. Each project has its own SMTP credentials, subscribers, templates, API keys, suppression list and (optionally) bounce mailbox.
-3. Configure **SMTP** under the project's Settings.
+3. Configure **SMTP** under the project's **SMTP Settings**.
 4. Add **subscribers** manually, via the API, or by [importing CSV/JSON](./subscribers#import) with email validation.
 5. Build **templates** in the visual editor or write raw HTML.
 6. **Send** — `/send` for transactional (one-off, single-recipient emails), `/send/batch` for several explicit recipients at once, `/broadcast` for full-list campaigns to your saved subscribers. Suppressed addresses and bounced recipients are skipped automatically.
@@ -32,9 +32,10 @@ Throughout these docs, **Core** means the free feature set: everything in the Co
 | CSV/JSON import with email validation | ✓ | ✓ | ✓ |
 | [Custom fields](./subscribers#custom-fields) + [tags](./subscribers#tags) | ✓ | ✓ | ✓ |
 | [Segments](./segments) (saved filters, broadcast targeting) | ✓ | ✓ | ✓ |
+| [Newsletters](./newsletters) (multiple publications + per-newsletter unsubscribe) | ✓ | ✓ | ✓ |
 | Per-project [suppression list](./suppressions) | ✓ | ✓ | ✓ |
 | [Bounce ingestion](./bounces) (5xx + webhook + IMAP) | ✓ | ✓ | ✓ |
-| API keys with per-key rate limits | ✓ | ✓ | ✓ |
+| Scoped API keys with per-project rate limits | ✓ | ✓ | ✓ |
 | Open + click tracking | ✓ | ✓ | ✓ |
 | One-click unsubscribe (RFC 8058) | ✓ | ✓ | ✓ |
 | [Webhooks](./webhooks) — dispatcher + management UI & API | ✓ | ✓ | ✓ |

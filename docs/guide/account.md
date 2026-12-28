@@ -1,12 +1,12 @@
 # Your account & security
 
-Per-user settings live on the **Account** and **Billing** pages, reachable from the avatar menu at the bottom of the sidebar. They cover password changes, two-factor authentication, recovery codes, and your license / plan.
+Per-user settings live on the **Account** and **Billing** pages, reachable from the profile links at the bottom of the sidebar. They cover password changes, two-factor authentication, recovery codes, and your license / plan.
 
 ![The account and security page](/screenshots/account.png)
 
 ## Account page (`/account`)
 
-Open the avatar menu → **Account**. The page is split into three cards:
+Click **Account** at the bottom of the sidebar. The page is split into three cards:
 
 ### Profile
 
@@ -20,9 +20,9 @@ TOTP (Time-based One-Time Password) with single-use recovery codes. Works the sa
 
 #### Enable 2FA
 
-1. On the Account page, click **Enable** in the Two-factor authentication card.
+1. On the Account page, click **Enable two-factor authentication** in the Two-factor authentication card.
 2. The setup modal generates a TOTP secret and renders a QR code.
-3. Scan the QR with any authenticator app — Google Authenticator, 1Password, Authy, Bitwarden, Aegis. Or copy the base32 secret and paste it in manually.
+3. Scan the QR with any authenticator app — Google Authenticator, 1Password, Authy, Bitwarden, Aegis. Or copy the base32 secret and paste it in manually, then click **Continue →**.
 4. Enter the 6-digit code your app shows and click **Verify and enable**.
 5. **Save the recovery codes shown next** — this is the only time they'll appear. Copy them to a password manager, download the `senddock-recovery-codes-YYYY-MM-DD.txt` file, or print them. Each code unlocks the account once.
 
@@ -34,7 +34,7 @@ Click **Disable** on the Account page. You must enter your current password **an
 
 #### Regenerate recovery codes
 
-Click **Regenerate codes** to invalidate the existing set and generate ten fresh ones. You'll need a current TOTP code to authorize the change. Do this after using a recovery code so you stay at ten unused ones, and after any incident where you suspect the old set may have been seen.
+Click **Regenerate recovery codes** to invalidate the existing set and generate ten fresh ones. You'll need a current TOTP code to authorize the change. Do this after using a recovery code so you stay at ten unused ones, and after any incident where you suspect the old set may have been seen.
 
 #### Lost your authenticator device and recovery codes?
 
@@ -78,12 +78,12 @@ If you're locked out, click **Forgot password?** on the sign-in screen:
 
 ## Billing page (`/billing`)
 
-Open the avatar menu → **Billing**. What you see depends on whether you're self-hosting or on cloud.
+Click **Billing** at the bottom of the sidebar. What you see depends on whether you're self-hosting or on cloud.
 
 ### Self-hosted
 
 - **Current plan** — Free, Pro or Team, from the license you've activated.
-- When a license is active: `expires_at` (when the subscription renews or lapses) and `checked_at` (when the validator last reached Lemon Squeezy). The validator caches the last-good response for 24 h, so a brief network outage won't lock you out.
+- When a license is active: `expires_at` (when the subscription renews or lapses) and `checked_at` (when the validator last reached Lemon Squeezy). The validator re-checks every 1 hour and keeps the last-good result for up to 24 hours if Lemon Squeezy is unreachable, so a brief network outage won't lock you out.
 - When no key is set: paywall cards for Pro ($9/mo) and Team ($29/mo) linking directly to Lemon Squeezy checkout.
 - A note clarifying that SendDock charges **only** for features. BYO SMTP means you pay your SMTP provider for delivery — never SendDock.
 
@@ -92,8 +92,7 @@ To upgrade, click the checkout link, complete the purchase, then activate the ke
 ### Cloud
 
 - **Current plan** — Free, Starter, Growth or Scale, computed from the active subscription.
-- Subscriber usage gauge (e.g. `1,847 / 10,000 subscribers`) and the upgrade prompt when you cross 80%.
-- One-click checkout to upgrade to a higher tier; portal access to change card / cancel / update billing email.
+- One-click checkout to upgrade to a higher tier; portal access to change card / cancel / update billing email. (When subscriber usage crosses 90% of your plan limit, an upgrade banner appears at the top of the **Dashboard**.)
 
 Both paths skip the per-send fees other tools charge — pricing is by self-host license tier or by subscriber count on cloud, never per email.
 
@@ -106,7 +105,7 @@ POST /api/v1/auth/2fa          { two_factor_token, code }       # TOTP or recove
 → 200 + session cookie
 ```
 
-The two-factor token is short-lived (a few minutes) and only valid for completing the 2FA step. If you're integrating against the API rather than the dashboard, expect this two-step response shape whenever the target account has 2FA on.
+The two-factor token is short-lived (5 minutes) and only valid for completing the 2FA step. If you're integrating against the API rather than the dashboard, expect this two-step response shape whenever the target account has 2FA on.
 
 ## Related endpoints
 

@@ -21,7 +21,7 @@ The list is **per-project**. Suppressing `user@example.com` in Project A does no
 | **Hard bounce** (in-session 5xx, webhook ingest, IMAP poll) | `bounce` | Automatically, see [Bounces](./bounces). |
 | **Spam complaint** (FBL / complaint webhook) | `complaint` | When a recipient reports spam, see [Deliverability](./deliverability#spam-complaint-rate). |
 | **Unsubscribe** (one-click or manual) | `unsubscribe` | When a subscriber clicks unsubscribe or you flip their status. |
-| **Manual add** | `manual` (or whatever reason you provide) | From the Suppressions tab or `POST /projects/{id}/suppressions`. |
+| **Manual add** | `manual` (or whatever reason you provide) | From the Suppressions tab or `POST /api/v1/projects/{id}/suppressions`. |
 | **Bulk import** | `manual` | Pasting a list — or uploading a file — in the Suppressions tab, or sending an array to the API. |
 
 Existing unsubscribed subscribers from before v0.6 were backfilled into the suppression list when you upgraded.
@@ -39,7 +39,7 @@ In the project's **Suppressions** tab you can:
 
 The suppression list is managed from the dashboard (Project → **Suppressions** tab) and from the REST API using either **cookie auth** (`suppressions.write` capability for mutations — see [Members & roles](./members#roles-capabilities)) or a **scoped API key** (`suppressions:read` for listing, `suppressions:write` for adding or removing entries).
 
-The full request and response shape for `GET / POST / DELETE /api/v1/projects/{id}/suppressions` lives in the [Suppressions API reference](/api/suppressions). The bounce sources documented in [Bounces](./bounces) write to the same list automatically — you usually only call these endpoints by hand for one-off corrections (a typo'd address that bounced once but should still receive sends, an explicit blocklist you imported from another tool).
+The full request and response shape for `GET`/`POST /api/v1/projects/{id}/suppressions` and `DELETE /api/v1/projects/{id}/suppressions/{suppressionId}` lives in the [Suppressions API reference](/api/suppressions). The bounce sources documented in [Bounces](./bounces) write to the same list automatically — you usually only call these endpoints by hand for one-off corrections (a typo'd address that bounced once but should still receive sends, an explicit blocklist you imported from another tool).
 
 ## Interaction with broadcast
 
@@ -48,7 +48,8 @@ Suppression is checked **per recipient** as each broadcast job is processed. A b
 ```json
 {
   "sent": 10000,
-  "broadcast_id": "01H..."
+  "failed": 0,
+  "broadcast_id": "4e6b8c02-5f7a-49d1-9e3b-40b7c9e2f4a3"
 }
 ```
 

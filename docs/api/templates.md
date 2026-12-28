@@ -29,7 +29,7 @@ Only `name` is required. `text_body` is optional: when it is empty or omitted, S
   "name": "Welcome Email",
   "subject": "Welcome {{name}}!",
   "html_body": "<h1>Hello {{name}}</h1>",
-  "text_body": "",
+  "text_body": "Hello {{name}}",
   "type": "email",
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z"
@@ -43,7 +43,7 @@ Only `name` is required. `text_body` is optional: when it is empty or omitted, S
 - **`email`** templates are what you send: broadcasts, campaigns and the API's send endpoints accept only this type.
 - **`page`** templates are rendered as web pages, currently for [branded unsubscribe pages](/api/projects#unsubscribe-page-template). They never appear in send-time template pickers.
 
-Page HTML is sanitized before rendering: scripts, iframes, form elements and event-handler attributes are stripped. Style with inline `style` attributes or a `<style>` block — both are preserved and inlined when the page renders. Available placeholders: `{{project_name}}`, `{{email}}`, `{{newsletter_name}}` (falls back to the project name on project-wide links), `{{confirm_button}}` (the unsubscribe action, injected automatically if omitted) and `{{unsubscribe_all_link}}`.
+Page HTML is sanitized before rendering: scripts, iframes, form elements and event-handler attributes are stripped. Style with inline `style` attributes or a `<style>` block — both are sanitized and preserved when the page renders. Available placeholders: `{{project_name}}`, `{{email}}`, `{{newsletter_name}}` (falls back to the project name on project-wide links), `{{confirm_button}}` (the unsubscribe action, injected automatically if omitted) and `{{unsubscribe_all_link}}`.
 
 ## List Templates
 
@@ -91,6 +91,20 @@ GET /api/v1/projects/{id}/templates/library
 ```
 
 Returns the available starter templates from the configured template library (`TEMPLATE_LIBRARY_URL`, cached in Redis for one hour). Requires `templates:read` when called with an API key.
+
+```json
+[
+  {
+    "id": "welcome-friendly",
+    "name": "Friendly Welcome",
+    "category": "welcome",
+    "description": "Clean welcome email for new subscribers",
+    "thumbnail_url": "https://raw.githubusercontent.com/...",
+    "html_url": "https://raw.githubusercontent.com/...",
+    "variables": ["name"]
+  }
+]
+```
 
 ## Clone Template from Library
 

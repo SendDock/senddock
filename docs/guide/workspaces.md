@@ -35,9 +35,9 @@ Open the workspace from the dashboard's workspace switcher and choose **Manage w
 - **Rename** the workspace.
 - **Delete** it — the red `Delete` button next to Rename. It's owner-only and hidden when it's your last workspace (so you're never left with none). A confirm dialog asks you to confirm before it goes.
 
-SendDock **refuses to delete a workspace that still owns any project** — move or delete the projects first. This guard makes deletion non-destructive: data only goes away when you explicitly delete the projects yourself. The deletion is recorded in the [audit log](./audit-log) as `workspace.delete`.
+SendDock **refuses to delete a workspace that still owns any project** — delete its projects first. This guard makes deletion non-destructive: data only goes away when you explicitly delete the projects yourself. The deletion is recorded in the [audit log](./audit-log) as `workspace.delete`.
 
-The same operation is available on the API as `DELETE /workspaces/{id}` with the identical guard.
+The same operation is available on the API as `DELETE /api/v1/workspaces/{id}` with the identical guard.
 
 ## Plans & licensing
 

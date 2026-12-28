@@ -81,7 +81,7 @@ Flags:
 
 ### `license activate` / `license status`
 
-Store an encrypted Pro/Team license key in `instance_settings`, or inspect whether the stored key is readable with the active keyring:
+Store an encrypted Pro/Team license key in `instance_settings`, or inspect whether the stored key is readable with the active keyring. Because `license activate` writes directly to PostgreSQL without hitting the HTTP server, restart the SendDock container afterward for the running process to pick up the new key (or activate from **Instance → License** in the dashboard to apply live without restarting):
 
 ```bash
 echo "YOUR_LICENSE_KEY" | docker compose exec -T senddock senddock-cli license activate

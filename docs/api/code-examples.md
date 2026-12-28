@@ -218,7 +218,7 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
 
 ## Batch send
 
-Send the same template to many recipients with per-recipient variables. Hard cap of **500 recipients per call** — the API rejects larger batches with a `400`. At 10 calls per minute per project that adds up to 5,000 recipients per minute; for full lists use [Broadcast](#broadcast-to-all-subscribers).
+Send the same template to many recipients with per-recipient variables (requires the `broadcast` scope on the API key). Hard cap of **500 recipients per call** — the API rejects larger batches with a `400`. At 10 calls per minute per project that adds up to 5,000 recipients per minute; for full lists use [Broadcast](#broadcast-to-all-subscribers).
 
 ::: code-group
 
@@ -348,7 +348,7 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["template_id" => "YOUR_TEMPLAT
 
 :::
 
-Returns `{"sent": N, "broadcast_id": "uuid"}` once the send has been enqueued for every active subscriber — `sent` is the number enqueued, not yet delivered. The `failed` and `suppressed` fields of the same object are omitted here because the enqueue targets active subscribers only. `broadcast_id` is the handle on the broadcast after that: the dashboard's **Broadcasts** tab (`GET /projects/{id}/broadcasts`) reads its `sent_count`, `failed_count` and `suppressed_count` as the worker drains the queue — that endpoint is cookie-only, so it is not callable with an API key. Broadcast is rate-limited to **5 calls per hour per project** to prevent runaway sends.
+Returns `{"sent": N, "failed": 0, "broadcast_id": "uuid"}` once the send has been enqueued for every active subscriber — `sent` is the number enqueued, `failed` is `0` at enqueue time, and `suppressed` is omitted until the worker runs. `broadcast_id` is the handle on the broadcast after that: the dashboard's **Broadcasts** tab (`GET /projects/{id}/broadcasts`) reads its `sent_count`, `failed_count` and `suppressed_count` as the worker drains the queue — that endpoint is cookie-only, so it is not callable with an API key. Broadcast is rate-limited to **5 calls per hour per project** to prevent runaway sends.
 
 ## Add a subscriber
 
@@ -427,7 +427,7 @@ $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 :::
 
-Returns `200` with `{imported, duplicates, syntax_invalid, no_mx, disposable, suppressed, rejected}`. `duplicates` are addresses already on the list; `rejected` is the per-row breakdown of rows that failed validation (disposable domain, bad MX, malformed). Pass an array of any length — it's the same endpoint whether you're importing one row or fifty thousand. See [Subscribers → Bulk import](./subscribers#bulk-import).
+Returns `200` with `{imported, duplicates, syntax_invalid, no_mx, disposable, suppressed, rejected}`. `duplicates` are addresses already on the list; `rejected` is the per-row breakdown of rows that failed validation (disposable domain, bad MX, malformed). Pass a JSON array up to the 10 MiB global request body limit — for larger lists, chunk into multiple requests. See [Subscribers → Bulk import](./subscribers#bulk-import).
 
 ## List subscribers (paginated)
 
@@ -587,11 +587,9 @@ function verify(rawBody, header, secret, maxSkewSeconds = 300) {
   mac.update(rawBody)
   const expected = mac.digest('hex')
 
-  // Both buffers must be the same length for timingSafeEqual.
-  return expected.length === sig.length && crypto.timingSafeEqual(
-    Buffer.from(expected, 'hex'),
-    Buffer.from(sig, 'hex')
-  )
+  const expectedBuf = Buffer.from(expected, 'hex')
+  const sigBuf = Buffer.from(sig, 'hex')
+  return expectedBuf.length === sigBuf.length && crypto.timingSafeEqual(expectedBuf, sigBuf)
 }
 ```
 
@@ -694,13 +692,13 @@ All errors return JSON of the shape `{"error": "human-readable message"}` with t
 | `400` | Body fails validation. The error string usually points at the offending field. |
 | `401` | Missing / wrong API key. Cookie session expired and refresh failed. |
 | `402` | Pro feature requested without a valid Pro license. |
-| `403` | The authenticated user / API key doesn't own this project. |
+| `403` | The API key belongs to another project or lacks the required scope, or the user's workspace role lacks the required capability. |
 | `404` | Project / template / subscriber not found. |
 | `409` | Duplicate (e.g. subscriber email already exists). |
 | `429` | Rate limited. Honor `Retry-After` (in seconds). |
 | `5xx` | Server error. Retry with backoff. |
 
-A suppressed recipient is **not** an error: `/send` answers `200` with `{"message": "suppressed", "suppressed": 1}`, and batch/broadcast count those recipients in the `suppressed` field. The send is logged with status `suppressed` and no SMTP attempt happens.
+A suppressed recipient is **not** an error: `/send` answers `200` with `{"message": "suppressed", "suppressed": 1}` (or `{"sent": 0, "failed": 0, "suppressed": 1}` when sending by `subscriber_id`), `/send/batch` counts them in `suppressed`, and broadcasts report them asynchronously in `suppressed_count` via `GET /broadcasts`. The send is logged with status `suppressed` and no SMTP attempt happens.
 
 ## What's next
 

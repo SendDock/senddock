@@ -40,7 +40,7 @@ To rotate an existing `ENCRYPTION_KEY`:
    # Re-encrypt all stored credentials and license keys with the newest key
    docker compose exec senddock senddock-cli secrets rotate
    ```
-5. Once all rows are on `<new_key>`, remove `<old_key>` from `ENCRYPTION_KEYS` (or switch back to `ENCRYPTION_KEY=<new_key>`) and restart. If any row still depends on `<old_key>`, SendDock's startup check will fail loudly so you can put `<old_key>` back before any mail fails.
+5. Once `senddock-cli secrets rotate --dry-run` reports zero remaining rows on `<old_key>`, remove `<old_key>` from `ENCRYPTION_KEYS` (or switch back to `ENCRYPTION_KEY=<new_key>`) and restart. SendDock also verifies a sample encrypted row per table on startup (`LIMIT 1` per column) and refuses to boot if that sample cannot be decrypted — always rely on `secrets rotate --dry-run` rather than startup alone to confirm every row was rotated.
 
 ## Rotating `JWT_SECRET`
 

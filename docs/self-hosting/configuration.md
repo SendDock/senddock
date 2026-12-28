@@ -79,11 +79,12 @@ DATABASE_URL=postgres://senddock_app:<app-password>@host:5432/senddock?sslmode=r
 
 ## Redis
 
-Redis powers three things:
+Redis powers the instance's rate limits and caches:
 
-1. **Global per-IP rate limiter.** `600` requests per rolling 60s window by default (every HTTP endpoint except `/health`). Tune with [`RATE_LIMIT_PER_MINUTE`](/guide/environment#optional).
+1. **Global per-IP rate limiter.** `600` requests per fixed 60s window by default (every HTTP endpoint except `/health`, `/metrics`, `/.well-known/security.txt`, and `/security.txt`). Tune with [`RATE_LIMIT_PER_MINUTE`](/guide/environment#optional).
 2. **Per-project rate limits on the sending endpoints** — `/send` (60 req/min), `/send/batch` (10 req/min), `/broadcast` (5 req/hour). These are hard-coded.
-3. **Cache for the GitHub releases response** that drives the "update available" badge in the dashboard.
+3. **Per-account auth brute-force lockouts** — `/api/v1/auth/login` (10 attempts / 15m), `/api/v1/auth/2fa` (10 / 15m), and `/api/v1/auth/forgot-password` (5 / 15m).
+4. **Caches** — GitHub releases response (drives the "update available" badge), template library manifest, and email stats summaries.
 
 The development compose exposes Redis on host port `6380`. The production composes keep it on the internal Docker network only — the binary talks to it on the standard `6379`.
 
@@ -103,7 +104,7 @@ Before exposing to the internet:
 - [ ] Set your public HTTPS domain under **Instance** in the dashboard (drives unsubscribe + tracking links inside outgoing emails, and the CORS origin)
 - [ ] Put SendDock behind HTTPS — `Secure: true` is set on auth cookies when the resolved URL starts with `https://`
 - [ ] Keep Redis enabled (it ships in the production composes); without it every rate limit is a no-op
-- [ ] Enable **two-factor authentication** on every account from **Settings → Account** — see [Your account & security](/guide/account#two-factor-authentication)
+- [ ] Enable **two-factor authentication** on every account from the sidebar's **Account** link — see [Your account & security](/guide/account#two-factor-authentication)
 - [ ] On Team workspaces, give each human a least-privilege role (`viewer` / `developer` / `admin`) instead of `owner`
 - [ ] Keep **Allow private network destinations** off under **Instance** unless you intentionally connect to an internal SMTP/IMAP/webhook host, and keep `WEBHOOK_ALLOWED_PORTS` restricted to the ports you need (defaults to `80,443`)
 - [ ] Set up Postgres backups before going live — see [Backups & Recovery](/self-hosting/backups)
@@ -122,7 +123,7 @@ SendDock is open-core: the AGPL-3.0 **Community** edition does everything most o
 On a **self-hosted** instance you activate that key from the dashboard, under **Instance → License** — it's stored encrypted in the database and applies immediately, no restart. See [Instance settings → Pro license](/guide/instance-settings#pro-license). On the **cloud** deployment (`CLOUD=true`) the environment owns the key.
 
 ::: info Self-hosted prices below are flat per instance
-The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/#pricing) is live and priced separately on a per-subscriber tier basis (Free up to 2,000, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
+The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/#pricing) is live and priced separately on a per-subscriber tier basis (Free up to 1,000, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
 :::
 
 ### What each tier unlocks
@@ -156,13 +157,13 @@ A future **Enterprise** tier will add SSO/SCIM, per-project ACLs, white-label tr
     <text x="262" y="100" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.7">empty</text>
     <path d="M 380 70 L 380 218" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.5" fill="none" marker-end="url(#lm-a)"/>
     <text x="394" y="146" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.75">valid Pro key</text>
-    <text x="394" y="162" font-size="10" fill="currentColor" fill-opacity="0.55">variant: pro_monthly · pro_annual</text>
+    <text x="394" y="162" font-size="10" fill="currentColor" fill-opacity="0.55">product: SendDock Pro</text>
     <path d="M 380 70 L 380 110 L 610 110 L 610 218" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.5" fill="none" marker-end="url(#lm-a)"/>
     <text x="498" y="100" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.75">valid Team key</text>
     <g transform="translate(60,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-dasharray="5 4"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor" fill-opacity="0.85">Community</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">core only</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.5">Pro · Team locked</text></g>
     <g transform="translate(290,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.95" stroke-width="1.6"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Pro tier</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">deliverability · reports · audit</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.55">Team locked</text></g>
     <g transform="translate(520,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.95" stroke-width="1.6"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Team tier</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">members · roles · admin</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.55">Pro + Team unlocked</text></g>
-    <text x="380" y="308" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">Tier classification by Lemon Squeezy variant_id · re-validated periodically · the CLOUD flag does not change gating</text>
+    <text x="380" y="308" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">Tier classification by Lemon Squeezy product_id · re-validated hourly · the CLOUD flag does not change gating</text>
   </g>
 </svg>
 
@@ -171,9 +172,9 @@ A future **Enterprise** tier will add SSO/SCIM, per-project ACLs, white-label tr
 | none | **Community** — Pro features locked, Team features locked. |
 | valid Pro key | Pro features unlocked (Deliverability, Reports, Audit log). Team features stay locked. |
 | valid Team key | Pro and Team features unlocked. |
-| invalid / revoked | Locked after the next validation tick (24h grace from the last successful check). |
+| invalid / revoked | Locked on the next hourly validation check (up to 24h stale grace only if Lemon Squeezy is unreachable). |
 
-The validator distinguishes Pro from Team by the Lemon Squeezy `variant_id` of the license — the product/pricing variant the key was purchased against (for example `pro_monthly` vs `team_monthly`). There is no separate Team key file or env var: buying Team gives you a single key the validator recognizes as Team-tier; buying Pro gives a key that validates only the Pro features.
+The validator distinguishes Pro from Team by the Lemon Squeezy `product_id` of the license (SendDock Pro vs SendDock Team), and checks that the key belongs to SendDock's store. There is no separate Team key file or env var: buying Team gives you a single key the validator recognizes as Team-tier; buying Pro gives a key that validates only the Pro features.
 
 The `CLOUD` flag (which replaced the old `DEPLOYMENT_MODE` string — see [Environment Variables](/guide/environment)) does not change Pro gating — the license requirement applies the same way to self-hosted and cloud. What it does control is who owns configuration and registration: `CLOUD=true` opens the public sign-up endpoints used by the senddock.dev managed product and lets the environment own settings like the public URL and license key. A self-hosted instance (the default) keeps registration closed — relying on the first-boot setup screen plus the admin **Create user** flow on Team workspaces — and owns those settings from the dashboard instead. There is no public sign-up endpoint to call on a self-hosted deploy.
 

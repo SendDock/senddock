@@ -169,8 +169,9 @@ The `attempts` counter increments on every retry; combined with the [retry sched
 | Code | When |
 |---|---|
 | `400` | Body fails validation — invalid URL, unknown event type, missing required field, disallowed port, or destination blocked by the SSRF guard. |
-| `403` | Caller is not a member of the project's workspace, role lacks `webhooks.write`, or API key lacks `webhooks:read` / `webhooks:write`. |
-| `404` | Project or webhook not found. |
+| `401` | Missing or invalid session cookie or API key. |
+| `403` | Workspace role lacks `webhooks.write`, API key belongs to another project, or API key lacks `webhooks:read` / `webhooks:write`. |
+| `404` | Project not found (or cookie caller is not a member of the project's workspace), or webhook not found on `GET`/`PATCH`/`GET .../deliveries`. (`DELETE` is idempotent and returns `204` if the webhook does not exist.) |
 | `500` | Server error. |
 
 All errors share the shape `{"error": "human-readable message"}`.

@@ -8,7 +8,7 @@ On a self-hosted deploy, the things that used to live in your `.env` — the pub
 This screen is for self-hosted instances. On the managed cloud (`CLOUD=true`) these values are owned by the environment and this screen is hidden — we manage them for you.
 :::
 
-Open it at **dashboard → Instance** (visible to the instance owner).
+Open it from the sidebar's **Instance** link (editable by any user who owns at least one workspace; non-owners receive `403`).
 
 ## Public URL
 
@@ -36,7 +36,7 @@ If your self-hosted installation talks to an internal SMTP relay (such as Mailpi
 
 ## Pro license
 
-If you bought Pro or Team, paste the license key you received by email into the **License** section and activate it. SendDock validates it, stores it **encrypted** in the database, and unlocks the paid features **immediately** — the license check re-runs right away, so the new tier takes effect without a container restart. The current plan (Free / Pro / Team) is shown once it's active.
+If you bought Pro or Team, paste the license key you received by email into the **License** section and activate it. SendDock validates it, stores it **encrypted** in the database, and unlocks the paid features **immediately** — the license check re-runs right away, so the new tier takes effect without a container restart. The current tier badge (**Community (free)**, **Pro**, or **Team**) is always shown in the card and updates immediately after activation.
 
 See [Plans and licensing](/self-hosting/configuration#plans-and-licensing) for what each tier unlocks.
 

@@ -1,6 +1,6 @@
 # Updating
 
-SendDock checks for new releases on its own and tells you when one is available. The dashboard displays the current version next to the logout button. When a newer version is published on GitHub, the version label turns into a yellow "Update available" badge — click it to see what changed and copy the update command.
+SendDock checks for new releases on its own and tells you when one is available. The dashboard displays the current version at the top of the left sidebar next to the **SendDock** title. When a newer version is published on GitHub, the version label turns into a yellow "Update available" badge — click it to see what changed and copy the update command.
 
 Behind the scenes the dashboard polls `GET /api/v1/version` once on load. The backend caches the GitHub releases response in Redis for 1 hour, so check traffic stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
 
@@ -8,7 +8,7 @@ The update path depends on which install you started from.
 
 | Install path | Update command |
 |---|---|
-| install.sh (Option 1) | **"Update now"** in the dashboard nav (Watchtower auto-wired) — or `docker compose pull && docker compose up -d` as a manual fallback |
+| install.sh (Option 1) | **"Update now"** in the dashboard sidebar (Watchtower auto-wired) — or `docker compose pull && docker compose up -d` as a manual fallback |
 | Manual Docker Compose (Option 2) | `docker compose pull && docker compose up -d` |
 | Dokploy (Option 3) | One-click **"Redeploy"** in the Dokploy UI |
 | Build from source (Option 4) | `git pull && docker compose -f docker-compose.prod.yml up -d --build` |
@@ -19,7 +19,7 @@ In every case **your data is preserved**. Postgres lives in a named Docker volum
 
 ## Updating a prebuilt image install
 
-Use this when you installed via the canonical `ghcr.io/senddock/senddock` image — either through `install.sh` (Option 1) or Manual Docker Compose (Option 2) in [Installation](./installation). If `install.sh` set up Watchtower for you, **click "Update now"** in the dashboard nav instead of running the command below; the result is identical.
+Use this when you installed via the canonical `ghcr.io/senddock/senddock` image — either through `install.sh` (Option 1) or Manual Docker Compose (Option 2) in [Installation](./installation). If `install.sh` set up Watchtower for you, **click "Update now"** from the update badge in the dashboard sidebar instead of running the command below; the result is identical.
 
 ```bash
 cd senddock
@@ -53,7 +53,7 @@ When you decide to upgrade, edit the tag, then `docker compose pull && docker co
 
 ### License key on update
 
-The license validator caches its last-good response for 1 hour. After an update the new container runs through validation again on first startup. If your subscription is active, Pro features unlock immediately. If the license has expired or been revoked, Pro routes start returning `402 Payment Required` on the next validation tick — Core features remain fully available.
+The license validator caches its validation result for 1 hour (and keeps the last-good result for up to 24 hours if Lemon Squeezy is unreachable). After an update the new container runs through validation again on first startup. If your subscription is active, Pro features unlock immediately. If the license has expired or been revoked, Pro routes start returning `402 Payment Required` on the next validation check — Core features remain fully available.
 
 ---
 
@@ -92,7 +92,7 @@ If the build fails or the app never becomes healthy, check `docker compose -f do
 
 ## One-click updates from the dashboard (Watchtower)
 
-The dashboard ships with an **"Update available"** badge in the top nav. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://github.com/nicholas-fedor/watchtower) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
+The dashboard ships with an **"Update available"** badge at the top of the dashboard sidebar. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://github.com/nicholas-fedor/watchtower) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
 
 ::: tip Already wired up if you used setup.sh
 The `scripts/setup.sh` installer drops a `docker-compose.override.yml` next to the main compose file with Watchtower fully wired (label-scoped to SendDock, HTTP-API-only, no auto-polling). The "Update now" button works out of the box — no extra steps. Skip the manual block below.
@@ -160,15 +160,18 @@ The dashboard's "Update available" badge and the Watchtower one-click button are
 
 ```json
 {
-  "current": "0.8.2",
-  "latest": "0.8.2",
-  "update_available": false,
-  "release_notes": "...",
-  "release_url": "https://github.com/SendDock/senddock/releases/tag/v0.8.2"
+  "current": "0.9.0",
+  "latest": "0.9.0",
+  "outdated": false,
+  "release_url": "https://github.com/SendDock/senddock/releases/tag/v0.9.0",
+  "notes": "...",
+  "checked_at": "2026-06-16T10:00:00Z",
+  "available": true,
+  "enabled": true
 }
 ```
 
-`current` is the version baked into the running binary; `latest` is the most recent published release fetched from GitHub. The backend caches the GitHub response in Redis for 1 hour, so polling this endpoint is cheap and stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
+`current` is the version baked into the running binary; `latest` is the most recent published release fetched from GitHub; `outdated` is `true` when `latest` is newer than `current`; `enabled` is `false` on Cloud mode (`CLOUD=true`). The backend caches the GitHub response in Redis for 1 hour, so polling this endpoint is cheap and stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
 
 ### `GET /api/v1/update/auto-status`
 
@@ -177,12 +180,11 @@ The dashboard's "Update available" badge and the Watchtower one-click button are
   "configured": true,
   "healthy": true,
   "url": "http://watchtower:8080",
-  "last_check": "2026-06-16T10:00:00Z",
-  "last_error": null
+  "last_check": "2026-06-16T10:00:00Z"
 }
 ```
 
-Tells the dashboard whether the Watchtower integration is wired up and reachable. `configured` is `true` when both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` are set; `healthy` is `true` when the most recent ping to Watchtower's `/v1/update` endpoint succeeded. Cached for 30 seconds.
+Tells the dashboard whether the Watchtower integration is wired up and reachable. `configured` is `true` when both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` are set; `healthy` is `true` when the most recent ping to Watchtower's `/v1/update` endpoint succeeded (`last_error` is included only when a probe failed). Cached for 30 seconds.
 
 ### `POST /api/v1/update/trigger`
 

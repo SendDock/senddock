@@ -20,7 +20,7 @@ From the dashboard, click **+ New Project**, give it a name (and an optional des
 
 ![The New Project dialog](/screenshots/new-project-modal.png)
 
-Open the project and you land on its **Overview** — totals, recent activity and a one-click composer once you've sent something.
+Open the project and you land on its **Overview** — totals, recent activity and a one-click **Send Email** composer once SMTP is configured.
 
 ![A project Overview with send totals and recent activity](/screenshots/project-overview.png)
 
@@ -30,7 +30,7 @@ Open the project and you land on its **Overview** — totals, recent activity an
 
 SendDock doesn't send mail itself — it relays through **your** SMTP provider (Mailgun, SES, Postmark, your own server…). Nothing sends until this is set.
 
-In the project sidebar, open **SMTP Settings**, fill in host, port, username and password, optionally a From name and address, then **Save**. Hit **Test Connection** to confirm it works.
+In the project sidebar, open **SMTP Settings**, fill in host, port, username and password, optionally a From name and address, then click **Save Settings**. Hit **Test Connection** to confirm it works.
 
 ![The SMTP settings form](/screenshots/smtp.png)
 

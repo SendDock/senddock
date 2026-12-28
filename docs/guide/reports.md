@@ -15,7 +15,7 @@ A report is five choices, and the preview re-runs live as you change them:
    - **Email events** — everything in the send logs.
 2. **Measure** — the number.
    - Subscribers: a count.
-   - Email events: count, or a rate (open, click, bounce, spam).
+   - Email events: counts (`count`, `sent`, `opened`, `clicked`, `bounced`, `complained`) or rates (`open_rate`, `click_rate`, `bounce_rate`, `spam_rate`, `acceptance`).
 3. **Dimension(s)** — how to group. One dimension gives a breakdown; **two gives a pivot** (rows × columns).
    - Subscribers: status, **tag**, a **custom field** (`custom.<key>`), or sign-up time.
    - Email events: status, **provider**, template, campaign, or send time (day / week / month).

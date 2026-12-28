@@ -8,7 +8,7 @@ Self-hosted email marketing where each project is its own sending identity — i
 
 [![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/SendDock/senddock?color=brightgreen)](https://github.com/SendDock/senddock/releases)
-[![Go](https://img.shields.io/badge/Go-1.25-00ADD8.svg?logo=go&logoColor=white)](https://go.dev)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8.svg?logo=go&logoColor=white)](https://go.dev)
 [![Vue](https://img.shields.io/badge/Vue-3-4FC08D.svg?logo=vue.js&logoColor=white)](https://vuejs.org)
 [![Docker](https://img.shields.io/badge/docker-multi--arch-2496ED.svg?logo=docker&logoColor=white)](https://github.com/SendDock/senddock/pkgs/container/senddock)
 [![Stars](https://img.shields.io/github/stars/SendDock/senddock?style=social)](https://github.com/SendDock/senddock/stargazers)
@@ -61,12 +61,16 @@ The installer takes care of Docker, secrets, the compose file, and starts the st
 <summary>Manual install with Docker Compose (any Linux with Docker)</summary>
 
 ```bash
-mkdir senddock && cd senddock
+mkdir -p senddock/scripts/postgres && cd senddock
 curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/docker-compose.image.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/scripts/postgres/01-init-roles.sh -o scripts/postgres/01-init-roles.sh
+chmod 755 scripts/postgres/01-init-roles.sh
 
 cat > .env <<EOF
 POSTGRES_PASSWORD=$(openssl rand -base64 32)
+POSTGRES_APP_PASSWORD=$(openssl rand -base64 32)
 JWT_SECRET=$(openssl rand -hex 32)
+ENCRYPTION_KEY=$(openssl rand -hex 32)
 EOF
 
 docker compose up -d
@@ -85,7 +89,7 @@ For Dokploy, reverse-proxy setups, Cloudflare Tunnel, source builds, license act
 - **Projects** — separate sending domains and subscriber lists for each product, brand, or client.
 - **Subscribers** — single add, CSV bulk import (JSON via the API), bulk actions (change status, tags, delete), status segmentation (active / pending / unsubscribed).
 - **Templates** — Handlebars-based with dynamic variables, visual editor (GrapesJS) and code editor (CodeMirror).
-- **Campaigns** — broadcast to your full list, scheduled sends, send-to-segment, draft and resume.
+- **Campaigns & Broadcasts** — immediate broadcasts to all subscribers, a segment, or a newsletter; scheduled campaigns with automatic crash-resumable delivery.
 - **Rich-text send** — a Text/Rich toggle per template variable, so a `{{content}}` block can carry sanitized formatted HTML without hand-writing markup.
 - **Analytics (free)** — a tabbed, charted dashboard (Overview, Campaigns, Audience, Engagement) with date ranges, per-campaign breakdowns and a weekday × hour click heatmap.
 - **Transactional API** — `POST /send` with template or raw HTML, batch send, API keys per project.
@@ -114,7 +118,7 @@ For Dokploy, reverse-proxy setups, Cloudflare Tunnel, source builds, license act
 
 - **Backend** — Go 1.27, `net/http` stdlib, [sqlc](https://sqlc.dev) for type-safe queries, [goose](https://github.com/pressly/goose) for migrations.
 - **Frontend** — Vue 3 + TypeScript + Vite, Tailwind CSS 4, Pinia state, GrapesJS visual editor, CodeMirror code editor.
-- **Storage** — PostgreSQL 17, Redis 7 (rate limits + background queue).
+- **Storage** — PostgreSQL 17 (data + durable broadcast job queue), Redis 7 (rate limits + caching).
 - **Deploy** — single Docker image, multi-arch (amd64 + arm64), Watchtower-ready for self-updates.
 
 ---
@@ -126,7 +130,7 @@ Both modes use the same BYO-SMTP model — Cloud removes the infrastructure work
 | | Self-hosted (this repo) | [Cloud](https://senddock.dev) |
 |---|---|---|
 | Setup | One curl command, ~60s | Zero — just sign up |
-| Cost | $0 (Core) or $9/mo (Pro license) + your SMTP + your VPS | Free up to 2,000 subs, $19/mo for 10k, scales by tier |
+| Cost | $0 (Core) or $9/mo (Pro license) + your SMTP + your VPS | Free up to 1,000 subs, $19/mo for 10k, scales by tier |
 | Bring your own SMTP | Yes | Yes — same model |
 | You upgrade the app | `docker compose pull` or one-click in UI | Automatic |
 | Backups, monitoring, uptime | Your responsibility | Handled |
@@ -162,7 +166,9 @@ Both modes use the same BYO-SMTP model — Cloud removes the infrastructure work
 | [Updating](https://docs.senddock.dev/self-hosting/updating) | One-click and manual updates |
 | [Troubleshooting & FAQ](https://docs.senddock.dev/self-hosting/troubleshooting) | SMTP issues, common errors |
 | [API Reference](https://docs.senddock.dev/api/authentication) | All endpoints, auth, examples |
-| [TypeScript SDK](https://docs.senddock.dev/api/sdk) | `npm install @senddock/sdk` — typed client for the API |
+| [TypeScript SDK](https://docs.senddock.dev/api/sdk) | `npm install @senddock/sdk` — typed client for Node.js / TypeScript |
+| [Python SDK](https://docs.senddock.dev/api/sdk-python) | `senddock-python` — sync & async client for Python |
+| [Admin CLI (`senddock-cli`)](https://docs.senddock.dev/self-hosting/cli) | Server-side admin, secret rotation, license & migration CLI |
 
 ---
 
@@ -181,11 +187,12 @@ SendDock is **open-core**. The free Core binary in this repo is a complete, prod
 - Per-project rate limits, encrypted SMTP credentials, JWT auth
 - One-click updates via bundled Watchtower
 
-**Pro** (license-gated, included in cloud)
-- Deliverability — domain health (SPF/DKIM/DMARC), per-provider accept/bounce/open/spam rates, spam-complaint ingestion
+**Pro & Team** (license-gated, included in cloud)
+- Deliverability — domain health (SPF/DKIM/DMARC), per-provider accept/bounce/open/spam rates
 - Report builder — dimensions/measures, 1–2 dimension pivots, segment filters, saved reports, CSV export
-- Audit log — who did what, when, from where
-- Roadmap: team members & roles, SMTP failover, SSO/LDAP, white-label
+- Audit log — who did what, when, from where (project and workspace trails)
+- Team tier — multi-member workspaces, roles (`owner`, `admin`, `developer`, `viewer`), and admin user creation
+- Roadmap: SMTP failover, SSO/LDAP, white-label
 
 A license key (Lemon Squeezy) is available at [senddock.dev/pricing](https://senddock.dev/pricing) and activated from **Instance → License** in the dashboard (or via `senddock-cli license activate`). Without a license key, SendDock stays on Core — fully functional, free forever.
 

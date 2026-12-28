@@ -34,6 +34,22 @@ Pre-1.0 minor releases may contain breaking changes — check the version's note
 
 - **Supply-chain scanning and security disclosure policy ([#99](https://github.com/SendDock/senddock/issues/99)).** Added `SECURITY.md`, RFC 9116 `/.well-known/security.txt` (served by the binary and the docs site), weekly Dependabot checks across Go modules, npm, Docker and GitHub Actions, `govulncheck` in CI, and Trivy container image scanning for `HIGH` and `CRITICAL` vulnerabilities.
 
+- **Segment filtering across all Core Analytics tabs and filtered CSV export.** Extended `segment_id` filtering across `/analytics/campaigns`, `/analytics/audience`, `/analytics/engagement`, and `/analytics/export`, and updated Analytics CSV exports to honor `from`, `to`, `range_days`, `newsletter_id`, and `segment_id`.
+
+- **Subscriber name editing, batch bounce webhooks, and template library toggle.** `PATCH /api/v1/projects/{id}/subscribers/{subscriberId}` (and the dashboard edit modal) now supports updating `name` alongside `status`, `tags`, and `fields`. `POST /webhooks/bounces/{projectId}` now accepts both single JSON objects and JSON arrays. Setting `TEMPLATE_LIBRARY_URL` explicitly to `""`, `off`, `disabled`, or `false` disables the starter template library and hides the **★ Browse library** button.
+
+- **Branded 404 view and contextual back navigation.** Added a 404 Not Found view for unmatched SPA routes instead of rendering a blank screen, and updated **Account**, **Billing**, and **Instance** back links to return to the previously visited project or workspace.
+
+- **Python SDK documentation and updated docs theme.** Added [Python SDK](/api/sdk-python) reference docs (`SendDock/senddock-python`) and updated the VitePress docs palette to match SendDock's emerald and dark zinc theme.
+
+### Security
+
+- **Hardened input validation, page `<style>` sanitization, CSV formula escaping, and setup serialization.**
+  - `richtext.SanitizePage` now strips unsafe `<style>` tag attributes and dangerous CSS directives (`javascript:`, `vbscript:`, `expression(`, `@import`, `behavior:`, `-moz-binding:`).
+  - CSV exports (`/logs/export.csv` and `/analytics/export`) now escape formula-injection prefixes (`=`, `+`, `-`, `@`, tab, CR).
+  - `POST /api/v1/setup` is serialized with a mutex to prevent concurrent dual-admin creation races.
+  - Tightened input validation and HTTP status codes (`400`/`404` instead of `500` or misleading `409`) across workspaces, projects, templates, API keys, subscribers, `/send`, `/send/batch`, `/waitlist`, SMTP/IMAP ports (`1–65535`), and campaigns.
+
 ### Removed
 
 - **Deprecated v0.8.0 environment fallbacks.** Removed `DEPLOYMENT_MODE` (use `CLOUD=true` instead) and removed the one-time self-hosted environment import for `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` (both are managed under **Instance** in the dashboard on self-hosted deployments; Cloud mode `CLOUD=true` continues to read them from the environment).
@@ -50,7 +66,7 @@ Pre-1.0 minor releases may contain breaking changes — check the version's note
 
 - **Page templates can no longer be sent as email.** Only the dashboard picker filtered out `type: "page"` templates; the API paths (`/send`, `/send/batch`, `/broadcast` and campaign creation/update) accepted any template ID in the project and would mail a hosted unsubscribe page to recipients. Every send and campaign path now requires an `email` template and returns `400` otherwise.
 
-- **In-session SMTP 5xx rejections during `MAIL FROM` and `DATA` are now classified as bounces.** Only `RCPT TO` checked for a `5xx` reply, so a permanent rejection after the message body (`554` on `DATA` close) or on the envelope sender was recorded as `failed`, skipped the suppression list, and caused broadcast workers to retry a permanent failure three times. Any `5xx` during `MAIL FROM`, `RCPT TO` or `DATA` now marks the log `bounced`, suppresses the recipient and stops broadcast retries.
+- **In-session SMTP 5xx rejections during `MAIL FROM` and `DATA` are now classified as bounces.** Only `RCPT TO` checked for a `5xx` reply, so a permanent rejection after the message body (`554` on `DATA` close) or on the envelope sender was recorded as `failed`, skipped the suppression list, and caused broadcast workers to retry a permanent failure up to five attempts. Any `5xx` during `MAIL FROM`, `RCPT TO` or `DATA` now marks the log `bounced`, suppresses the recipient and stops broadcast retries.
 
 - **The IMAP bounce poller no longer marks non-bounce messages as read or misses `552`/`555` DSN lines.** Every unread message in the configured folder was marked `\Seen` even when no bounce recipient was found, and fallback line matching only looked for `521`, `550`, `551`, `553` and `554`. Only messages that yield a bounce recipient are marked `\Seen` now, and the fallback line matcher covers any `5xx` status code.
 
@@ -61,6 +77,16 @@ Pre-1.0 minor releases may contain breaking changes — check the version's note
 - **`subscriber.newsletter_unsubscribed` can now be selected in the dashboard webhook picker.** The backend allowed and dispatched the event, and the event-filter dropdown listed it, but the creation and edit modal omitted it from the checkbox list so subscribing to it from the UI required leaving every event unchecked.
 
 - **Styles applied from the visual editor panel now stay on the element when it is moved.** GrapesJS defaulted `avoidInlineStyle` to `true`, which stored panel edits as selector rules that could stop matching after dragging an element to a new parent. Panel edits are written as inline styles now.
+
+- **API and operational consistency fixes across Core, Compose, UI, and Pro.**
+  - Blocking deletion of `sending` campaigns (`409 Conflict` and hidden delete button in the UI).
+  - Preserving the stored encrypted `smtp_password` on subsequent `PUT /projects/{id}/smtp` updates, returning the full config object from `PUT /projects/{id}/bounce-imap`, and returning `newsletter_id` from `GET /projects/{id}/campaigns`.
+  - Substituting `{{custom.*}}` on subscriber-ID sends (`POST /send` with `subscriber_id`) and subscriber variables (`{{name}}`, `{{email}}`, `{{subscriber_id}}`) consistently in `subject` across template send paths.
+  - Including `"status": "unsubscribed"` in public-link `subscriber.unsubscribed` webhook payloads, returning the actual `active_count` on `PATCH /newsletters/{id}`, populating `joined_at` on `POST /workspaces/{id}/members`, recording `source` in `suppression.add` audit metadata, and validating `PATCH /subscribers/{id}` inputs before any database write.
+  - Requiring both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` for Watchtower configuration and treating `401` pings as unhealthy.
+  - Listing all 31 project audit actions in the Audit Log filter dropdown, showing the active Pro/Team/Cloud plan badge on `/account`, and eliminating horizontal overflow on mobile viewports in Analytics and Templates.
+  - Passing optional `.env` overrides (`RATE_LIMIT_PER_MINUTE`, `WEBHOOK_ALLOWED_PORTS`, `FRONTEND_DIST_PATH`, `DISPOSABLE_DOMAINS_FILE`) and adding container `HEALTHCHECK` in `Dockerfile`, `docker-compose.image.yml`, and `docker-compose.prod.yml` (removing the obsolete `migrate` service).
+  - Official Pro image (`senddock-pro`) parity: structured JSON `slog` logging to `stdout`, migration retry loop in `entrypoint.sh`, and partial `PATCH /projects/{id}/reports/{reportId}` updates that preserve omitted `name`/`config` fields.
 
 ## [0.8.3] — 2026-09-27
 
@@ -310,7 +336,7 @@ Hotfix on top of [0.6.4](#_0-6-4-—-2026-05-08). No new features, no DB migrati
 - **Per-recipient broadcast queue with retries (#41).** Broadcasts and scheduled campaigns no longer run in a single goroutine that loses everything on restart. Each recipient is enqueued as a row in a new `broadcast_jobs` table; five worker goroutines drain it concurrently using `SELECT … FOR UPDATE SKIP LOCKED`. Transient SMTP errors (4xx, network, DNS) reschedule the job with exponential backoff (30s, 2m, 8m, 30m, 1h), capping at five attempts before the recipient is marked `failed`. SMTP 5xx bounces are not retried — they are tagged `bounced` and the recipient is added to the suppression list, same as before. A backend restart mid-broadcast resets jobs that were `sending` to `retry` so sending resumes from where it left off, with no recipient sent to twice and none silently dropped. _Ownership of a claimed job was not part of that reset until [0.8.3](#_0-8-3-—-2026-09-27): a restart also re-queued jobs another instance was still delivering, and those recipients received the same email twice._ See [Sending → How a broadcast actually runs](./guide/sending#how-a-broadcast-actually-runs).
 - **Live progress for newsletters and broadcasts.** The Newsletters list shows `sent_count` / `failed_count` updating every five seconds while a campaign is in `sending`, instead of jumping from `0/0` to the final number at the end. Same goes for the Broadcasts tab progress bars.
 - **"Broadcasts in flight" panel on Pro Analytics (#41).** When at least one broadcast is actively sending, a card appears at the top of the Analytics dashboard with a live progress bar per broadcast (`X / total`, percentage), elapsed time, and per-status counters. Polls every five seconds and disappears as soon as the queue drains. Useful for watching big sends to 50k+ subscriber lists.
-- **Email Logs filters and CSV export (#44).** Status filter is now a row of clickable chips (Sent / Failed / Bounced / Suppressed) with status-tinted highlight. Added a Template dropdown to filter logs to a single template's sends. New **Export CSV** button (top right of Logs) downloads every row matching the active filters — same query parameters as `/logs`, no `limit`/`offset`, served as `text/csv`. Columns: id, recipient, subject, status, error, sent_at, opened_at, clicked_at, template_id, subscriber_id. See [API → Email Logs](./api/sending#email-logs).
+- **Email Logs filters and CSV export (#44).** Status filter is now a row of clickable chips (Sent / Failed / Bounced / Suppressed) with status-tinted highlight. Added a Template dropdown to filter logs to a single template's sends. New **Export CSV** button (top right of Logs) downloads every row matching the active filters — same query parameters as `/logs`, no `limit`/`offset`, served as `text/csv`. Columns: id, to_email, subject, status, error, sent_at, opened_at, clicked_at, template_id, subscriber_id. See [API → Email Logs](./api/sending#email-logs).
 - **Dark color-scheme on native date pickers.** All `<input type="date">` widgets across the app now render their popup in dark mode (Chromium and Firefox), matching the rest of the UI.
 
 ### Fixed

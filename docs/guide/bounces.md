@@ -39,10 +39,10 @@ POST https://<your-host>/webhooks/bounces/{project_id}?token=<bounce_token>
 
 The endpoint accepts:
 
-- **Generic JSON** — `{"email": "user@example.com", "reason": "..."}`. One address per request; when `reason` is omitted the `type` field is used instead.
-- **Mailgun event payloads** — sent verbatim from a Mailgun event-data webhook with `event=permanent_failure` or `event=failed`.
+- **Generic JSON** — a single object `{"email": "user@example.com", "reason": "..."}` or a JSON array of objects; when `reason` is omitted the `type` field is used instead.
+- **Mailgun event payloads** — sent verbatim from a Mailgun **Permanent failure** webhook with `event-data.event` set to `"failed"` or `"rejected"`.
 
-Configure the destination in your provider's UI to point to that URL. The bounce token is shown in the project's **Settings** page (Bounce webhook section) and can be rotated from the same screen.
+Configure the destination in your provider's UI to point to that URL. The bounce token is shown in the project's **Settings** page (**Bounce ingestion webhook** section) and can be rotated from the same screen.
 
 ### 3. IMAP poller
 
@@ -73,19 +73,19 @@ Like SMTP and webhooks, the IMAP bounce host is resolved and validated at save t
 | **Email logs** | The send row's status is marked `bounced` (immediately for in-session 5xx, or updated from `sent` to `bounced` for webhook/IMAP reports). |
 | **Suppression list** | Bounced recipients appear with reason `bounce`. |
 | **Project stats** | `bounced` and `suppressed` are tracked separately from `sent` and `failed` in the stats endpoint. The dashboard's Overview cards cover Total Emails, Sent and Failed. |
-| **Webhooks** | `email.bounced` fires once with `{ "log_id", "to_email", "subject", "smtp_code", "reason" }` in `data`. |
+| **Webhooks** | `email.bounced` fires once on in-session SMTP 5xx hard bounces with `{ "log_id", "project_id", "to_email", "subject", "smtp_code", "reason" }` in `data`. |
 | **Audit log (Pro)** | Bounce-mailbox config changes and bounce-token rotations are recorded. |
 
 ## Webhook payload
 
 ```json
 {
-  "id": "evt_01H...",
+  "id": "evt_b7c9e2f4-1a3d-4e6b-8c02-5f7a9d1e3b40",
   "type": "email.bounced",
   "created_at": "2026-04-30T14:22:11Z",
   "data": {
-    "log_id": "01H...",
-    "project_id": "01H...",
+    "log_id": "4e6b8c02-5f7a-49d1-9e3b-40b7c9e2f4a3",
+    "project_id": "9d1f4a6c-2b8e-4c31-a5d7-6e8f0b2c4a15",
     "to_email": "user@example.com",
     "subject": "Welcome",
     "smtp_code": 550,
@@ -102,7 +102,7 @@ Hard-bouncing the same address twice is how senders get flagged by Gmail/Outlook
 
 ## Resending after a bounce
 
-If you've fixed the underlying issue (typo in the address, recipient was on vacation responder, etc.), remove the entry from **Suppressions** in the UI or via `DELETE /projects/{id}/suppressions/{id}`. The next send to that recipient will go through.
+If you've fixed the underlying issue (typo in the address, recipient was on vacation responder, etc.), remove the entry from **Suppressions** in the UI or via `DELETE /api/v1/projects/{id}/suppressions/{suppressionId}`. The next send to that recipient will go through.
 
 ## See also
 

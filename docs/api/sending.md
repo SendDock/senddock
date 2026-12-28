@@ -1,6 +1,6 @@
 # Email Sending API
 
-`/send` and `/send/batch` (`send` scope), `/broadcast` (`broadcast` scope), and `/stats` (`stats:read` scope) accept both cookie auth and scoped API key auth (`Authorization: Bearer sk_...`). `/logs`, `/logs/export.csv`, `/broadcasts`, and `/smtp/test` are cookie-only.
+`/send` (`send` scope), `/send/batch` and `/broadcast` (`broadcast` scope), and `/stats` (`stats:read` scope) accept both cookie auth and scoped API key auth (`Authorization: Bearer sk_...`). `/logs`, `/logs/{logId}`, `/logs/export.csv`, `/broadcasts`, and `/smtp/test` are cookie-only.
 
 ## Send
 
@@ -20,11 +20,12 @@ One endpoint for all individual sends. The behavior depends on the fields you pr
   "data": {
     "name": "John Doe",
     "email": "john@example.com"
-  }
+  },
+  "html_fields": ["content"]
 }
 ```
 
-Sends a template to any email address. No subscriber needed. Variables like `{{name}}` in the template are replaced with values from `data`. If `subject` is provided, it overrides the template's subject.
+Sends a template to any email address. No subscriber needed. Variables like `{{name}}` in the template are replaced with values from `data` (HTML-escaped by default). Pass variable names in optional `html_fields` to sanitize and insert those specific fields as rich HTML instead of escaping them. If `subject` is provided, it overrides the template's subject.
 
 ### Send template to a subscriber
 
@@ -93,11 +94,12 @@ POST /api/v1/projects/{id}/send/batch
     {"to": "user1@example.com", "data": {"name": "John"}},
     {"to": "user2@example.com", "data": {"name": "Jane"}},
     {"to": "user3@example.com", "data": {"name": "Bob"}}
-  ]
+  ],
+  "html_fields": ["content"]
 }
 ```
 
-Sends a template to multiple recipients in one request. Each recipient can have its own `data` for variable replacement. Ideal for campaigns, notifications, or migrating from external systems that provide a list of emails.
+Sends a template to multiple recipients in one request (requires the `broadcast` scope when called with an API key, or `owner`/`admin` role with cookie auth). Each recipient can have its own `data` for variable replacement; optional `html_fields` marks specific variable names to be sanitized and inserted as HTML. Ideal for campaigns, notifications, or migrating from external systems that provide a list of emails.
 
 **Response**
 
@@ -116,8 +118,15 @@ POST /api/v1/projects/{id}/broadcast
 Sends a template to **all active subscribers** in the project. Separated from `/send` for safety.
 
 ```json
-{"template_id": "uuid"}
+{
+  "template_id": "uuid",
+  "subject": "Optional subject override",
+  "variables": {"promo_code": "SPRING25"},
+  "html_fields": ["content"]
+}
 ```
+
+Only `template_id` is required. Optional `subject` overrides the template's subject, `variables` injects broadcast-wide values into custom template placeholders, and `html_fields` marks specific variable names to be sanitized and inserted as rich HTML.
 
 The audience can be narrowed with exactly one of two optional fields:
 
@@ -307,28 +316,32 @@ Returns `404` if the log doesn't belong to the project.
 GET /api/v1/projects/{id}/broadcasts
 ```
 
-Cookie auth only. Returns the broadcast history for the project, newest first, with live counters that update as the worker drains the queue. Optional query filters: `status` (one status value) and `newsletter_id`:
+Cookie auth only. Returns the broadcast history for the project, newest first, with live counters that update as the worker drains the queue. Optional query parameters: `limit` (default `50`, max `200`), `offset` (default `0`), `status` (one status value), and `newsletter_id`:
 
 ```json
 {
   "broadcasts": [
     {
       "id": "uuid",
+      "project_id": "uuid",
       "template_id": "uuid",
-      "newsletter_id": null,
+      "subject": "Weekly update",
+      "variables": {"promo_code": "SPRING25"},
       "status": "sending",
       "total_recipients": 12500,
       "sent_count": 8472,
       "failed_count": 31,
+      "suppressed_count": 14,
       "started_at": "2026-01-15T10:00:00Z",
-      "finished_at": null
+      "finished_at": null,
+      "newsletter_id": null
     }
   ],
   "total": 1
 }
 ```
 
-`status` is one of `sending`, `completed`, `interrupted`. (`interrupted` is a legacy state from a mid-broadcast restart on older builds; current versions stay `sending` and resume from the job queue.) While a broadcast is `sending`, `sent_count` and `failed_count` reflect the live state of the per-recipient job queue. The envelope also carries `total`, the number of broadcasts matching the filters, for pagination. The dashboard polls this endpoint every five seconds to drive the live progress bars.
+`status` is one of `sending`, `completed`, `interrupted`. (`interrupted` is a legacy state from a mid-broadcast restart on older builds; current versions stay `sending` and resume from the job queue.) While a broadcast is `sending`, `sent_count` and `failed_count` reflect the live state of the per-recipient job queue. The envelope also carries `total`, the number of broadcasts matching the filters, for pagination. The dashboard polls this endpoint every three seconds while any broadcast is `sending` to drive the live progress bars.
 
 ## Stats
 

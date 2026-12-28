@@ -25,7 +25,7 @@ Webhooks are part of the open-source Core — delivery, HMAC signing, retries, *
     <g transform="translate(605,40)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.9" stroke-width="1.6"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">delivered</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">terminal</text></g>
     <path d="M 670 214 L 670 270" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#wf-a)"/>
     <text x="684" y="245" font-size="11" fill="currentColor" fill-opacity="0.65">non-2xx</text>
-    <g transform="translate(605,272)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">retry</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">backoff 30s → 2h</text></g>
+    <g transform="translate(605,272)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">retry</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">backoff 30s → 30m</text></g>
     <path d="M 605 295 L 285 295 L 285 215" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#wf-a)"/>
     <text x="445" y="287" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">loop back if attempts &lt; 5 · otherwise marked failed</text>
   </g>
@@ -72,7 +72,7 @@ Every delivery is an HTTP `POST` with a JSON body shaped like an envelope:
   "project_id": "uuid",
   "to_email": "user@example.com",
   "subject": "Welcome",
-  "error": "smtp: 550 mailbox unavailable"   // only on email.failed
+  "error": "smtp: 421 4.7.0 try again later"   // only on email.failed
 }
 
 // email.bounced
@@ -106,7 +106,7 @@ Every delivery is an HTTP `POST` with a JSON body shaped like an envelope:
   "project_id": "uuid",
   "email": "user@example.com",
   "name": "John Doe",
-  "status": "active"
+  "status": "active"   // subscriber's status on subscriber.created ("active", "pending", or "unsubscribed"); "unsubscribed" on subscriber.unsubscribed
 }
 
 // subscriber.newsletter_unsubscribed
@@ -208,9 +208,8 @@ Deliveries that don't return a `2xx` are retried with exponential backoff. The s
     <text x="370" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+10m</text>
     <g><line x1="640" y1="102" x2="640" y2="118" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.5"/><circle cx="640" cy="110" r="5" fill="currentColor" fill-opacity="0.8"/><text x="640" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">#5</text><text x="640" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.6">42m 30s</text></g>
     <text x="545" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+30m</text>
-    <g><line x1="710" y1="98" x2="710" y2="122" stroke="currentColor" stroke-width="2"/><rect x="694" y="98" width="32" height="24" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="710" y="86" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="0.06em" fill="currentColor">FAIL</text><text x="710" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.7">~2h 12m</text></g>
-    <text x="675" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+2h</text>
-    <text x="380" y="206" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">5 attempts max — terminal &quot;failed&quot; if all return non-2xx</text>
+    <g><rect x="694" y="98" width="38" height="24" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="713" y="114" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="0.06em" fill="currentColor">FAIL</text><text x="713" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.7">immediate</text></g>
+    <text x="380" y="206" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">5 attempts max (42m 30s total) — marked terminal &quot;failed&quot; immediately if attempt #5 returns non-2xx</text>
   </g>
 </svg>
 
@@ -252,7 +251,7 @@ That's it. No custom auth — the signature is the auth. Make sure your endpoint
 
 ## Idempotency
 
-The `id` field on the envelope (`evt_<uuid>`) is unique per event. Treat it as an idempotency key: if your handler receives the same `id` twice (a retried delivery, a re-sent webhook from the UI, etc.), it should be a no-op.
+The `id` field on the envelope (`evt_<uuid>`) is unique per event. Treat it as an idempotency key: if your handler receives the same `id` twice (for example on a retried delivery), it should be a no-op.
 
 ## Local development
 

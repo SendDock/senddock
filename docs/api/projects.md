@@ -32,6 +32,7 @@ POST /api/v1/projects
   "smtp_host": null,
   "smtp_port": null,
   "smtp_user": null,
+  "smtp_allow_insecure_tls": false,
   "unsubscribe_template_id": null,
   "created_at": "2026-01-01T00:00:00Z",
   "updated_at": "2026-01-01T00:00:00Z"
@@ -88,7 +89,7 @@ PUT /api/v1/projects/{id}/smtp
 }
 ```
 
-All four fields — `smtp_host`, `smtp_port`, `smtp_user`, `smtp_password` — are required on every update; omitting `smtp_password` returns `400`, it does **not** keep the stored credential. To change only the host/port/user, re-send the current password alongside them. `smtp_allow_insecure_tls` defaults to `false` (strict TLS certificate verification). `smtp_host` is validated against the SSRF guard and rejects loopback/private addresses unless **Allow private network destinations** is enabled under **Instance** on a self-hosted deployment.
+`smtp_host`, `smtp_port`, and `smtp_user` are required on every update. `smtp_password` is required on initial setup; on subsequent updates, omitting it or sending an empty string keeps the stored encrypted password. `smtp_allow_insecure_tls` defaults to `false` (strict TLS certificate verification). `smtp_host` is validated against the SSRF guard and rejects loopback/private addresses unless **Allow private network destinations** is enabled under **Instance** on a self-hosted deployment.
 
 ## Test SMTP
 

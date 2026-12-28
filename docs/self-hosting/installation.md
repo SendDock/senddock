@@ -142,7 +142,7 @@ JWT_SECRET=change-me-openssl-rand-hex-32
 # Pro / Team license: activate it from the dashboard under Instance -> License
 # (or via `senddock-cli license activate`). It's stored encrypted in the database.
 
-# Per-IP request cap, rolling 60s window. Default 600. Only enforced with Redis.
+# Per-IP request cap, fixed 60s window. Default 600. Only enforced with Redis.
 # RATE_LIMIT_PER_MINUTE=600
 
 # Comma-separated TCP ports allowed for outbound webhooks (default: 80,443).
@@ -267,17 +267,17 @@ The result is the **Core only** — Pro features (Deliverability, Reports, Audit
 
 | Service | Description |
 |---------|-------------|
-| `senddock` | The SendDock binary (Go API + Vue frontend) on port 8080 |
+| `senddock` (or `app` in `docker-compose.prod.yml`) | The SendDock binary (Go API + Vue frontend) on port 8080 |
 | `postgres` | PostgreSQL 17+ database (named volume `pgdata`) |
 | `redis` | Redis 7+ for caching and rate limits (named volume `redisdata`) |
 
-Migrations run inside the `senddock` container's entrypoint on every start, against the existing database. Goose deduplicates already-applied migrations, so restarts and updates never replay them.
+Migrations run inside the app container's entrypoint on every start, against the existing database. Goose deduplicates already-applied migrations, so restarts and updates never replay them.
 
 ---
 
 ## Custom port or domain
 
-The `.env` you created controls both:
+The `.env` you created controls the host port:
 
 ```bash
 SENDDOCK_PORT=8080

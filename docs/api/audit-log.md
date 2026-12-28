@@ -18,7 +18,7 @@ GET /api/v1/projects/{id}/audit-log
 | `offset` | int (default `0`) | Pagination offset. |
 | `action` | string | Filter to a single action string (e.g. `smtp.update`, `api_key.revoke`). |
 | `from` | RFC 3339 timestamp | Inclusive lower bound on `created_at`. |
-| `to` | RFC 3339 timestamp | Exclusive upper bound on `created_at`. |
+| `to` | RFC 3339 timestamp | Inclusive upper bound on `created_at`. |
 
 ### Response
 
@@ -60,6 +60,7 @@ GET /api/v1/projects/{id}/audit-log
 
 | Status | Cause |
 |---|---|
+| `400` | `offset` is negative or not an integer. |
 | `401` | Missing cookie session. |
 | `402` | No valid Pro license key. |
 | `403` | The authenticated user isn't a member of the project's workspace (also returned for a project that doesn't exist). |
@@ -97,10 +98,10 @@ These are recorded with a `workspace` target and no project, so they are not par
 
 | Status | Cause |
 |---|---|
+| `400` | `offset` is negative or not an integer. |
 | `401` | Missing cookie session. |
 | `402` | No valid Pro license key. |
-| `403` | The authenticated user is not a member of this workspace. |
-| `404` | Workspace not found. |
+| `404` | Workspace not found, invalid workspace UUID, or the authenticated user is not a member of this workspace. |
 
 ### Examples
 

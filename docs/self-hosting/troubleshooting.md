@@ -4,9 +4,9 @@ Common problems you might run into when self-hosting SendDock, and how to fix th
 
 ## Outgoing emails
 
-### Test Connection times out / "could not reach SMTP server within 10s"
+### Test Connection times out / "could not reach SMTP server at ... within 5s"
 
-**Symptom:** SMTP Settings → Test Connection sits for 10 seconds, then errors with a message about ISPs blocking outbound SMTP. The same SMTP credentials work fine from another machine (cloud, office, phone tether).
+**Symptom:** SMTP Settings → Test Connection sits for 5 seconds (10 seconds on normal sends), then errors with a message about ISPs blocking outbound SMTP. The same SMTP credentials work fine from another machine (cloud, office, phone tether).
 
 **Cause:** Your network — almost certainly a residential ISP (Comcast, Claro, Movistar, BT, and most others worldwide) — blocks outbound TCP on ports 25, 465 and 587 to stop spam botnets. The block is at the ISP's edge router, so the TCP packet never leaves your house. Every email tool hits the same wall — it is not specific to SendDock.
 
@@ -53,9 +53,9 @@ Single-recipient sends (`/send`) and `/send/batch` continue to work without a pu
 
 1. Open the dashboard → any project → **Settings** → check the "Instance URL" panel. The URL shown there is what every email will use.
 2. Set your public URL under **Instance** in the dashboard to the domain where SendDock is reachable, e.g. `https://email.mycompany.com`.
-3. Make sure your reverse proxy forwards `/unsubscribe/*` and `/t/*` (open-tracking pixel) to the backend, not just `/api/*`. With the single-binary deploy, both routes are served by the Go process on the same port as the API.
+3. Make sure your reverse proxy forwards `/unsubscribe/*`, `/t/*` (open-tracking pixel), and `/c/*` (click-tracking redirect) to the backend, not just `/api/*`. With the single-binary deploy, all of these routes are served by the Go process on the same port as the API.
 
-If you migrated from an older version, links generated **before** you set your public URL are signed against whatever URL/secret was active then — they will fail validation. New emails will work.
+If you changed `JWT_SECRET` without keeping the previous value in `JWT_SECRET_PREVIOUS`, links signed under the old secret fail validation; links generated before you updated your public URL still point to the old host, so only new emails carry the updated URL.
 
 ### Tracking pixel never registers opens
 
@@ -95,7 +95,7 @@ Same root cause as above. The pixel is `GET /t/{logId}.gif` on the backend (retu
 
 **Cause:** Your frontend is on HTTPS but cookies are being set without `Secure: true`, so the browser drops them.
 
-**Fix:** Ensure your `FRONTEND_URL` env starts with `https://` in production. SendDock detects this and sets `Secure: true` on auth cookies automatically. If you reverse-proxy TLS, also make sure the proxy forwards the `X-Forwarded-Proto` header.
+**Fix:** Ensure your **Public URL** under **Instance** (or `FRONTEND_URL` in a split-frontend setup) starts with `https://` in production. SendDock detects this and sets `Secure: true` on auth cookies automatically.
 
 ### Login works but the next request fails / "401 unauthorized"
 
@@ -143,7 +143,7 @@ email.mycompany.com {
 
 ### Frontend hits `localhost:8080` in production
 
-**Cause:** You built the frontend from source without `VITE_API_URL` set, so it baked in the dev default (`localhost:8080`). This is a **build-time** variable — set it in `frontend/.env` before `npm run build`. The prebuilt Docker image already ships with the correct value, so this only affects source builds and custom SPA builds.
+**Cause:** You built the frontend from source with `VITE_API_URL=http://localhost:8080/api/v1` baked in (for example from `frontend/.env.example`). When `VITE_API_URL` is unset or empty, the build defaults to `/api/v1`. Because this is a **build-time** variable, check `frontend/.env` before running `npm run build`. The prebuilt Docker image already ships with `/api/v1`, so this only affects source builds and custom SPA builds.
 
 **Fix:** Rebuild with `VITE_API_URL=/api/v1` (recommended for single-binary deploys), or set it to your full backend URL like `VITE_API_URL=https://email.mycompany.com/api/v1`.
 
@@ -284,22 +284,23 @@ The `--force` flag rotates the task even when the image reference appears unchan
 
 **The binary boots without Redis, but you almost certainly do need it.** `REDIS_URL` is technically optional, and when unset:
 
-- The **global per-IP rate limiter** (default 600 req/min, every endpoint except `/health` and `/metrics`) becomes a no-op.
+- The **global per-IP rate limiter** (default 600 req/min, every endpoint except `/health`, `/metrics`, `/.well-known/security.txt`, and `/security.txt`) becomes a no-op.
 - The **per-project sending limits** on `/send`, `/send/batch`, `/broadcast` become no-ops.
-- The **GitHub releases cache** is skipped — every dashboard load hits the GitHub API directly (you'll burn through the anonymous rate limit fast on busy instances).
+- The **per-account auth brute-force lockouts** on `/api/v1/auth/login`, `/api/v1/auth/2fa`, and `/api/v1/auth/forgot-password` become no-ops.
+- The **GitHub releases cache** and **template library manifest cache** are skipped — every dashboard load hits GitHub directly (you'll burn through the anonymous rate limit fast on busy instances).
 - Email stats fall back to direct database queries — slightly slower, but functionally identical.
 
 For any production instance reachable from the internet, run Redis. The bundled production composes already include it; there's no good reason to disable it outside of throwaway test environments where you've explicitly accepted there are no rate limits.
 
 ### "redis: connection refused"
 
-If `REDIS_URL` is set but Redis is unreachable, SendDock falls back to direct database queries for stats and **disables rate limiting entirely** until Redis is back. The error in the logs is recoverable but should not be ignored — check the connection string and that the container is running.
+If `REDIS_URL` is set but Redis is unreachable **at startup**, SendDock logs `redis connection failed, caching disabled` and disables Redis for the lifetime of the process — restart the SendDock container after Redis is back. If Redis drops temporarily *after* a healthy startup, rate limiting and caching fail open until Redis recovers.
 
 ## Asking for help
 
 If your issue isn't here, open an issue on [GitHub](https://github.com/SendDock/senddock/issues) with:
 
-- SendDock version (`docker compose exec senddock senddock-cli version` or check the bottom of the dashboard)
+- SendDock version (`docker compose exec senddock senddock-cli version` or check the top of the dashboard sidebar)
 - Deployment mode (`self-hosted` / `cloud`)
 - Relevant logs (redact secrets)
 - Steps to reproduce

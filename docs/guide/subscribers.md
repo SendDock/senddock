@@ -34,13 +34,13 @@ For waitlist forms on landing pages, use the public [`/waitlist` endpoint](/api/
 
 ## Import
 
-Bulk-import subscribers from a **CSV** file. Open the **Subscribers** tab, click **Import**, and either drop a `.csv` onto the dropzone or pick one with the file picker.
+Bulk-import subscribers from a **CSV** file. Open the **Subscribers** tab, click **Import CSV**, and either drop a `.csv` onto the dropzone or pick one with the file picker.
 
 ![The CSV import dialog](/screenshots/import-modal.png)
 
 ### CSV format
 
-- The first row is the **header**. Recognized columns: `email` (required) and `name`. Any extra column whose header matches a [custom field](#custom-fields) key or label is imported into that field; unmatched extra columns are ignored.
+- Column 1 must be `email` (required) and column 2 is `name` (optional). If the first row is an unquoted header starting with `email` (e.g. `email,name,plan_tier`), it is skipped as the header row and any extra column from column 3 onward whose header matches a [custom field](#custom-fields) key or label is imported into that field; unmatched extra columns are ignored.
 - New subscribers are created with status `active`.
 
 ::: tip Importing JSON, or from your own code
@@ -55,14 +55,14 @@ Every row goes through three checks before it lands in the database:
 2. **MX record** — SendDock resolves the domain's MX records, falling back to A/AAAA. A domain that resolves to nothing at all (typo, dead domain) is rejected; one with an A record and no MX still passes.
 3. **Disposable-domain block-list** — a built-in list of throwaway providers (Mailinator, 10minutemail, etc.) is rejected by default.
 
-Rows that fail any check are skipped. The **import results modal** breaks the input down into:
+Rows that fail any check are skipped. The **import results modal** displays six summary tiles:
 
 - **Imported** — new subscribers actually inserted.
 - **Duplicates** — emails that already exist on the project. Silently skipped (not re-fetched, not updated). Re-importing the same file is therefore safe.
+- **Bad syntax** (`syntax_invalid`), **No MX** (`no_mx`), **Disposable** (`disposable`) — rows that failed email validation.
 - **Suppressed** — emails on the project's [suppression list](./suppressions); skipped without insert.
-- **Rejected** — failed validation. Each rejected row is listed below with the reason (`syntax_invalid`, `no_mx`, `disposable`).
 
-The four categories above — imported, duplicates, suppressed and rejected — sum exactly to the number of rows in your file, so every input row is accounted for.
+Below the tiles, the rejected-rows list details every row that wasn't imported with its reason (`syntax_invalid`, `no_mx`, `disposable`, `suppressed`, `duplicate`, or a custom-field validation error).
 
 You can fix rejected rows in your source file and re-import. Existing rows are deduplicated, so re-running the same file just makes the new rows go through and the rest count as duplicates.
 

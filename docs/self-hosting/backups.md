@@ -83,7 +83,7 @@ This is the full recovery path — a brand-new host, or the same host after a `d
    docker compose restart senddock
    ```
 
-The restored database keeps every project, subscriber, template, suppression entry and log row. Because SMTP/IMAP credentials and license keys are encrypted at rest with `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (or `JWT_SECRET` on legacy installs), SendDock checks decryption on startup and refuses to boot if the matching `.env` keys are missing — this is why `.env` is part of the backup, not an afterthought.
+The restored database keeps every project, subscriber, template, suppression entry and log row. Because SMTP/IMAP credentials and license keys are encrypted at rest with `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (or `JWT_SECRET` on legacy installs), keep `.env` backed up alongside every dump — when `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` is configured, SendDock checks decryption of a sample encrypted row per table on startup and refuses to boot if the key doesn't match (on legacy `JWT_SECRET`-fallback installs, mismatched keys fail later when decrypting credentials).
 
 ## Rehearse the restore
 

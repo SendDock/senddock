@@ -26,8 +26,8 @@ Every API key carries an explicit set of scopes evaluated through the same capab
 
 | Scope | Unlocks |
 |---|---|
-| `send` | `POST /send`, `POST /send/batch` |
-| `broadcast` | `POST /broadcast` |
+| `send` | `POST /send` |
+| `broadcast` | `POST /send/batch`, `POST /broadcast` |
 | `stats:read` | `GET /stats` |
 | `subscribers:read` | `GET /subscribers`, `GET /tags`, `GET /fields`, `GET /newsletters`, `GET /subscribers/{subscriberId}/newsletters` |
 | `subscribers:write` | `POST /subscribers`, `POST /subscribers/bulk`, `PATCH/DELETE /subscribers/{subscriberId}`, `POST /subscribers/import`, `PUT /subscribers/{subscriberId}/tags`, `POST/PATCH/DELETE /newsletters`, `PUT /subscribers/{subscriberId}/newsletters` |
@@ -54,11 +54,11 @@ Keys created before v0.9 (or created via API without a `scopes` array) default t
 
 | Status | Body | Meaning |
 |---|---|---|
-| `401` | `{"error":"missing or invalid api key"}` | Header missing or malformed, or a key that doesn't match one in the database. |
-| `401` | `{"error":"invalid api key"}` | Key revoked. |
+| `401` | `{"error":"missing or invalid api key"}` | `Authorization` header missing or does not start with `Bearer sk_`. |
+| `401` | `{"error":"invalid api key"}` | Key does not match an active key in the database (unknown or revoked). |
 | `403` | `{"error":"api key does not match project"}` | Key belongs to a different project than the `{id}` in the URL. |
 | `403` | `{"error":"this key lacks the <scope> scope"}` | Valid key, but missing the required scope for this endpoint. |
-| `403` | `{"error":"this action is not permitted with an API key"}` | The endpoint is cookie-only (for example project settings or API key management). |
+| `401` | `{"error":"missing access token"}` | Calling a cookie-only endpoint (such as project settings or API key management) without a session cookie — API keys are not accepted there. |
 | `403` | `{"error":"your role does not allow this action"}` | Cookie auth, and your role lacks the capability for this endpoint. |
 
 ## Cookie session (dashboard SPA)
@@ -104,7 +104,7 @@ GET /api/v1/me
 
 ```json
 {
-  "user_id": "01H...",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
   "email": "you@example.com",
   "name": "Your Name",
   "plan": "pro",
@@ -142,7 +142,7 @@ GET /api/v1/auth/password-reset/status
 
 Returns `{"enabled": true}` when a system mailer (`SYSTEM_SMTP_HOST` + `SYSTEM_SMTP_FROM`, or the hosted Cloud mailer) is configured.
 
-Request a single-use 30-minute reset link (always returns `200` regardless of whether the email exists, rate-limited per address):
+Request a single-use 30-minute reset link (rate-limited to 5 requests per email per 15 minutes → `429`; returns `503` if email password reset is not configured on the instance; otherwise always returns `200` regardless of whether the email exists):
 
 ```
 POST /api/v1/auth/forgot-password
@@ -154,7 +154,15 @@ POST /api/v1/auth/forgot-password
 }
 ```
 
-Complete the reset with the token from the email link (revokes all existing refresh tokens):
+Response (`200`):
+
+```json
+{
+  "message": "If an account exists for that email, a password reset link has been sent."
+}
+```
+
+Complete the reset with the token from the email link (validates password rules, revokes all existing refresh tokens; returns `200` with `{"message":"password updated"}`, or `400` on invalid/expired token or weak password):
 
 ```
 POST /api/v1/auth/reset-password
@@ -187,7 +195,7 @@ No body. Response:
 }
 ```
 
-Recovery codes are returned here and on [Regenerate recovery codes](#regenerate-recovery-codes) — the dashboard stores them client-side, so persist them yourself or regenerate a fresh set later.
+Recovery codes are shown once here and on [Regenerate recovery codes](#regenerate-recovery-codes) — the dashboard only keeps them in the modal while it is open (never persisted client-side), so store them safely or regenerate a fresh set later.
 
 ### Confirm setup
 
@@ -330,7 +338,13 @@ GET /api/v1/setup/status
 ```
 
 ```json
-{ "setup_required": true, "deployment_mode": "self-hosted" }
+{
+  "setup_required": true,
+  "deployment_mode": "self-hosted",
+  "public_url": "",
+  "session_idle_timeout_minutes": 120,
+  "template_library_enabled": true
+}
 ```
 
 `setup_required` flips to `false` once at least one user exists.
@@ -345,11 +359,12 @@ POST /api/v1/setup
 {
   "name": "Admin",
   "email": "admin@example.com",
-  "password": "yourpassword"
+  "password": "yourpassword",
+  "public_url": "https://mail.example.com"
 }
 ```
 
-Returns `201 Created` with `{"message":"setup complete"}` and sets login cookies in the same response. Calling this when users already exist returns `403 Forbidden` with `{"error":"setup already completed"}`.
+`public_url` is optional; when provided, it is saved to instance settings immediately. Returns `201 Created` with `{"message":"setup complete"}` and sets login cookies in the same response. Calling this when users already exist returns `403 Forbidden` with `{"error":"setup already completed"}`.
 
 ## Instance settings (self-hosted)
 

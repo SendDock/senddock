@@ -61,11 +61,11 @@ senddock.send({"subscriber_id": "sub-id", "template_id": "tpl-id"})
 senddock.send({"to": "ada@example.com", "subject": "Hi", "html_body": "<h1>Hello</h1>"})
 ```
 
-A suppressed recipient does not raise — the API answers `200` with `{"message": "suppressed", "suppressed": 1}` and the SDK passes that through.
+A suppressed recipient does not raise — the API answers `200` with `{"message": "suppressed", "suppressed": 1}` (or `{"sent": 0, "failed": 0, "suppressed": 1}` for the `subscriber_id` shape) and the SDK passes that through.
 
 ### Batch
 
-Requires the `send` scope. Up to 500 recipients per call, each with their own variables:
+Requires the `broadcast` scope. Up to 500 recipients per call, each with their own variables:
 
 ```python
 result = senddock.send_batch({
