@@ -14,7 +14,7 @@ For the canonical source, see [`CHANGELOG.md` in the repo](https://github.com/Se
 
 Pre-1.0 minor releases may contain breaking changes — check the version's notes before upgrading. Database migrations are forward-only and applied automatically by `goose` on container startup; rollback steps are documented in [Updating](./self-hosting/updating#rolling-back).
 
-## [Unreleased]
+## [0.9.0] — 2026-12-27
 
 ### Added
 

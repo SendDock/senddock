@@ -52,7 +52,7 @@ Pin the version in `docker-compose.yml` to control update timing:
 ```yaml
 services:
   senddock:
-    image: ghcr.io/senddock/senddock:0.8.2
+    image: ghcr.io/senddock/senddock:0.9.0
 ```
 
 When you decide to upgrade, edit the tag, then `docker compose pull && docker compose up -d`.

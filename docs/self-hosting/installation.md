@@ -190,7 +190,7 @@ If you want the dashboard's **"Update now"** button to work (so you never have t
 | valid Pro key | Pro tier — adds [Deliverability](/guide/deliverability), the [Report builder](/guide/reports) and the [audit log](/guide/audit-log). |
 | valid Team key | Team tier — Pro features plus [multi-user workspaces with roles](/guide/members) and admin user creation. |
 
-The image is the same in all cases; the license just toggles the gated routes. On self-hosted you **activate the key from the dashboard** under **Instance → License** ([Instance settings](/guide/instance-settings#pro-license)) — it's stored in the database and applies immediately. Read the full tier matrix on the [pricing page](https://senddock.dev/#pricing) or in [Configuration → Plans and licensing](/self-hosting/configuration#plans-and-licensing).
+The image is the same in all cases; the license just toggles the gated routes. On self-hosted you **activate the key from the dashboard** under **Instance → License** ([Instance settings](/guide/instance-settings#pro-license)) — it's stored in the database and applies immediately. Read the full tier matrix on the [pricing page](https://senddock.dev/pricing/) or in [Configuration → Plans and licensing](/self-hosting/configuration#plans-and-licensing).
 
 ### Pinning a version in production
 
@@ -199,7 +199,7 @@ The image is the same in all cases; the license just toggles the gated routes. O
 ```yaml
 services:
   senddock:
-    image: ghcr.io/senddock/senddock:0.8.2
+    image: ghcr.io/senddock/senddock:0.9.0
 ```
 
 See available tags on [GHCR](https://github.com/SendDock/senddock/pkgs/container/senddock). Only versioned tags (`X.Y.Z`, `X.Y`, `X`) and `:latest` are public — pre-release builds (`:dev`) live in a separate, private package and are not intended for end users.

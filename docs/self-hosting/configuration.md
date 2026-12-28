@@ -139,7 +139,7 @@ SendDock is open-core: the AGPL-3.0 **Community** edition does everything most o
 On a **self-hosted** instance you activate that key from the dashboard, under **Instance → License** — it's stored encrypted in the database and applies immediately, no restart. See [Instance settings → Pro license](/guide/instance-settings#pro-license). On the **cloud** deployment (`CLOUD=true`) the environment owns the key.
 
 ::: info Self-hosted prices below are flat per instance
-The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/#pricing) is live and priced separately on a per-subscriber tier basis (Free up to 1,000, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
+The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/pricing/) is live and priced separately by managed capacity tier (Free up to 2,000 subscribers, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
 :::
 
 ### What each tier unlocks

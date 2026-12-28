@@ -35,9 +35,9 @@ const tierBadgeClass = computed(() => {
 })
 
 const cloudPlans = [
-    { tier: 'starter', name: 'Starter', monthly: 19, annual: 182, subs: 'Up to 10,000 subscribers', features: ['Pro Analytics', 'Webhooks UI', 'Audit log', '90-day event history'] },
-    { tier: 'growth', name: 'Growth', monthly: 49, annual: 470, subs: 'Up to 50,000 subscribers', features: ['Multi-user & roles', '1-year event history', 'Priority email support'] },
-    { tier: 'scale', name: 'Scale', monthly: 129, annual: 1238, subs: 'Up to 250,000 subscribers', features: ['Highest limits', 'All features', 'Priority support'] },
+    { tier: 'starter', name: 'Starter', monthly: 19, annual: 182, subs: 'Up to 10,000 subscribers', features: ['3 projects · 1 seat', 'Pro features (Deliverability, Reports, Audit log)', '90-day event history', 'Unlimited sends (BYO SMTP)'] },
+    { tier: 'growth', name: 'Growth', monthly: 49, annual: 470, subs: 'Up to 50,000 subscribers', features: ['10 projects · 5 seats', 'Team features (multi-member & roles)', '1-year event history', 'Unlimited sends (BYO SMTP)'] },
+    { tier: 'scale', name: 'Scale', monthly: 129, annual: 1238, subs: 'Up to 250,000 subscribers', features: ['Unlimited projects & seats', 'All Pro & Team features', '1-year event history', 'Unlimited sends (BYO SMTP)'] },
 ]
 
 const expiresLabel = computed(() => {
@@ -201,11 +201,11 @@ onMounted(async () => {
                         <AppProPaywall
                             tier="pro"
                             title="Unlock SendDock Pro"
-                            description="Analytics dashboard, webhooks, audit log, custom tracking domain, advanced deliverability checks, and more." />
+                            description="Deliverability dashboard (SPF/DKIM/DMARC & per-provider rates), dynamic Report builder with CSV export, and per-project Audit log." />
                         <AppProPaywall
                             tier="team"
                             title="SendDock Team"
-                            description="Everything in Pro plus workspaces, member roles, approval workflows, A/B testing, segmentation and broadcast cancellation." />
+                            description="Everything in Pro plus multi-member workspaces, roles (owner, admin, developer, viewer), and admin user creation." />
                     </div>
 
                     <p class="text-xs text-zinc-400 text-center">
