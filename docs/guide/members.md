@@ -21,7 +21,8 @@ Four assignable roles, with a fixed capability matrix:
 | Broadcast / batch send / campaigns | ✓ | ✓ | — | — |
 | Manage suppressions | ✓ | ✓ | — | — |
 | Manage webhooks | ✓ | ✓ | — | — |
-| Read templates, subscribers, logs, analytics, audit log | ✓ | ✓ | ✓ | ✓ |
+| Save / edit / delete Pro reports | ✓ | ✓ | — | — |
+| Read templates, subscribers, logs, analytics, reports, audit log | ✓ | ✓ | ✓ | ✓ |
 
 A few notes:
 

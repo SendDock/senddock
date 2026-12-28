@@ -24,7 +24,7 @@ If your instance previously ran with only `JWT_SECRET`, migrate stored credentia
      docker compose exec senddock senddock-cli secrets rotate
      docker compose exec senddock senddock-cli secrets rotate --dry-run
      ```
-4. Once `senddock-cli secrets rotate --dry-run` reports `"rotated": 0` (zero rows remaining on `<current_jwt_secret>`), drop `<current_jwt_secret>` and switch to:
+4. Once `senddock-cli secrets rotate --dry-run` reports `Would rotate: 0` (or `"rotated": 0` with `--json`), drop `<current_jwt_secret>` and switch to:
    ```bash
    ENCRYPTION_KEY=<new_key>
    ```

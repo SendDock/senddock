@@ -33,7 +33,7 @@ Resolves the SPF, DKIM and DMARC DNS records for the project's sending domain an
 GET /api/v1/projects/{id}/deliverability/providers?from=...&to=...
 ```
 
-Groups the project's email logs by mailbox provider (inferred from the recipient domain) and computes volumes and rates per provider. Accepts the same `from` / `to` window as the [Analytics](./analytics) endpoints.
+Groups the project's email logs by mailbox provider (inferred from the recipient domain) and computes volumes and rates per provider. Accepts `from` / `to` as RFC 3339 timestamps or `YYYY-MM-DD` dates (defaulting to the last 30 days); a date-only `to` is inclusive of that full UTC day.
 
 ### Response
 

@@ -44,7 +44,7 @@ The **stacked bar** at the top of this page (email volume per provider, split by
 
 ## Saving & exporting
 
-- **Save** a report (name + its configuration) to pin a question you'll ask again; saved reports list in the panel and reload with one click.
+- **Save** a report (name + its configuration) to pin a question you'll ask again; saved reports list in the panel and reload with one click. Any workspace member can run reports and export CSV; saving, renaming, or deleting saved reports requires `owner` or `admin` role.
 - **Export CSV** downloads the current result — the breakdown or the full pivot — for a spreadsheet or a deck.
 
 ## How it stays safe

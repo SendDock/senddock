@@ -215,7 +215,7 @@ SendDock is in the Dokploy template marketplace — [dokploy.com/templates/sendd
 3. Search for SendDock and click **Create** — Dokploy configures the domain, the environment variables and the volumes for you.
 4. Deploy.
 
-The template pulls `ghcr.io/senddock/senddock:latest`, so a fresh install always gets the current release. Its gallery entry reports `latest` instead of a version number, because a floating tag cannot keep a number true.
+Dokploy templates pin a specific release tag (matching the version shown in the gallery). To jump to a newer SendDock version later, update the image tag on the `senddock` service in Dokploy and click **Redeploy**.
 
 To manage the stack yourself instead — pinning a version, adding the Watchtower override, or editing the compose by hand — use Dokploy's **Docker Compose** service type:
 
@@ -226,7 +226,7 @@ To manage the stack yourself instead — pinning a version, adding the Watchtowe
 5. Deploy.
 
 ::: tip Updates without Watchtower
-Even without the Watchtower block, updating is one click: in Dokploy, hit **Redeploy** on the SendDock service. Dokploy pulls `ghcr.io/senddock/senddock:latest` and recreates the container. Postgres + Redis volumes are preserved. The dashboard's update modal will surface a "rebuild from your panel" prompt when a new version is available — the bare-Docker command shown there is a fallback, not the path you should use under Dokploy.
+Even without the Watchtower block, updating is simple: in Dokploy, update the image tag on the SendDock service (if pinned) and hit **Redeploy**. Dokploy pulls the image and recreates the container. Postgres + Redis volumes are preserved. The dashboard's update modal will surface a "rebuild from your panel" prompt when a new version is available — the bare-Docker command shown there is a fallback, not the path you should use under Dokploy.
 :::
 
 ---
