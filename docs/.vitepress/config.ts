@@ -3,6 +3,7 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   title: 'SendDock',
   description: 'Open-source email marketing platform',
+  appearance: 'dark',
   cleanUrls: true,
   srcExclude: ['**/internal/**', 'internal/**'],
   sitemap: {
