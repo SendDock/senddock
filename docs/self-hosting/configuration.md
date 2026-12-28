@@ -48,9 +48,25 @@ For least privilege, SendDock supports splitting **migration** (DDL) and **runti
 
 If `MIGRATIONS_DATABASE_URL` is unset, migrations fall back to `DATABASE_URL` — existing single-role deployments keep working with no changes.
 
-On fresh deployments using the bundled `docker-compose.image.yml` or `docker-compose.prod.yml`, `scripts/postgres/01-init-roles.sh` automatically creates a non-superuser `senddock_app` role with DML-only grants and default privileges for future migrations.
+On deployments using the bundled `docker-compose.image.yml` or `docker-compose.prod.yml`, `scripts/postgres/01-init-roles.sh` (fresh volumes) and `senddock-cli migrate ensure-role` inside `entrypoint.sh` (upgraded pre-v0.9 volumes) automatically create the non-superuser `senddock_app` role with DML-only grants and default privileges for future migrations.
 
-For an **external PostgreSQL** server (RDS, Neon, Supabase, self-managed Postgres), run once as a superuser or database admin:
+If you need to provision `senddock_app` manually on an **existing Compose/Dokploy database** (where the database `senddock` already exists and is owned by `senddock`), connect as `senddock` and run:
+
+```sql
+CREATE ROLE senddock_app LOGIN PASSWORD 'replace-with-app-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+
+GRANT CONNECT ON DATABASE senddock TO senddock_app;
+GRANT USAGE ON SCHEMA public TO senddock_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO senddock_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO senddock_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO senddock_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO senddock_app;
+```
+
+For a **brand-new external PostgreSQL** server (RDS, Neon, Supabase, self-managed Postgres), run once as a superuser or database admin:
 
 ```sql
 CREATE ROLE senddock_migrate LOGIN PASSWORD 'replace-with-migrate-password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
@@ -100,7 +116,7 @@ Before exposing to the internet:
 
 - [ ] Generate `JWT_SECRET` from `openssl rand -hex 32` (min 32 chars) — used for JWT signing and signed email links
 - [ ] Generate a separate `ENCRYPTION_KEY` from `openssl rand -hex 32` (min 32 chars) for SMTP/IMAP credentials and license keys at rest — see [Rotating Secrets](/self-hosting/rotating-secrets)
-- [ ] Set `POSTGRES_PASSWORD` to the output of `openssl rand -base64 32` — the production composes refuse to start without it, so there is no default to forget
+- [ ] Set `POSTGRES_PASSWORD` to the output of `openssl rand -hex 24` — the production composes refuse to start without it, so there is no default to forget (hex avoids `/` characters in Postgres connection URIs)
 - [ ] Set your public HTTPS domain under **Instance** in the dashboard (drives unsubscribe + tracking links inside outgoing emails, and the CORS origin)
 - [ ] Put SendDock behind HTTPS — `Secure: true` is set on auth cookies when the resolved URL starts with `https://`
 - [ ] Keep Redis enabled (it ships in the production composes); without it every rate limit is a no-op

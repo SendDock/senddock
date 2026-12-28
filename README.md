@@ -67,8 +67,8 @@ curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/scripts/post
 chmod 755 scripts/postgres/01-init-roles.sh
 
 cat > .env <<EOF
-POSTGRES_PASSWORD=$(openssl rand -base64 32)
-POSTGRES_APP_PASSWORD=$(openssl rand -base64 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
 ENCRYPTION_KEY=$(openssl rand -hex 32)
 EOF

@@ -8,6 +8,8 @@ Run it inside your container with:
 docker compose exec senddock senddock-cli --help
 ```
 
+*(If you built from source with `docker-compose.prod.yml`, replace `senddock` with the service name `app`: `docker compose -f docker-compose.prod.yml exec app senddock-cli --help`.)*
+
 ## Global conventions
 
 - **Help**: pass `--help` on the root command or any subcommand (`senddock-cli admin --help`, `senddock-cli secrets --help`, etc.).
@@ -92,13 +94,14 @@ Flags:
 - `license activate`: `--key <key>` (reads from stdin if omitted), `--json`
 - `license status`: `--json`
 
-### `migrate up | down | status`
+### `migrate up | down | status | ensure-role`
 
-Run `goose` database migrations directly from the CLI using `MIGRATIONS_DATABASE_URL` (falling back to `DATABASE_URL`):
+Run `goose` database migrations directly from the CLI using `MIGRATIONS_DATABASE_URL` (falling back to `DATABASE_URL`), or idempotently provision the DML-only runtime role (`senddock_app`) and table/sequence grants with `migrate ensure-role`:
 
 ```bash
 docker compose run --rm --entrypoint senddock-cli senddock migrate status
 docker compose run --rm --entrypoint senddock-cli senddock migrate up
+docker compose run --rm --entrypoint senddock-cli senddock migrate ensure-role
 ```
 
 Use `docker compose run --rm --entrypoint senddock-cli` on split-role deployments because the running server container unsets `MIGRATIONS_DATABASE_URL` at startup. On single-role setups where `DATABASE_URL` owns the schema, `docker compose exec senddock senddock-cli migrate status` works as well.

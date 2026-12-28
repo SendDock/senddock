@@ -113,7 +113,7 @@ GET /api/v1/me
 }
 ```
 
-`plan` is `"free"`, `"pro"` or `"team"` for self-host (from the license activated under **Instance → License**); on cloud it's `"free"`, `"starter"`, `"growth"` or `"scale"`.
+`plan` returns the user's Cloud plan (`"free"`, `"starter"`, `"growth"`, or `"scale"`) and stays `"free"` on self-hosted installs. To read the active self-hosted Pro/Team license tier (`"free"`, `"pro"`, or `"team"`), query `GET /api/v1/license/status`.
 
 ### Change password
 

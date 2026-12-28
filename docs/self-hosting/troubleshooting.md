@@ -177,9 +177,9 @@ cd backend && make migrate
 
 ### `role "senddock_app" does not exist` or `permission denied` after upgrading to v0.9
 
-**Cause:** You upgraded an existing pre-v0.9 Postgres volume to the new `docker-compose.image.yml` (which defaults `DATABASE_URL` to the DML-only `senddock_app` role created by `scripts/postgres/01-init-roles.sh` on fresh volumes). Postgres only runs `/docker-entrypoint-initdb.d/*` when initializing an empty data directory.
+**Cause:** You upgraded an existing pre-v0.9 Postgres volume to `docker-compose.image.yml` or `docker-compose.prod.yml` (which default `DATABASE_URL` to the DML-only `senddock_app` role). Postgres only runs `/docker-entrypoint-initdb.d/01-init-roles.sh` when initializing an empty data directory.
 
-**Fix:** Either keep using the existing single role by adding `POSTGRES_APP_USER=senddock` to `.env`, or create the `senddock_app` role manually using the SQL in [Configuration → Database roles](/self-hosting/configuration#database-roles).
+**Fix:** On v0.9+, `entrypoint.sh` automatically runs `senddock-cli migrate ensure-role` after `goose up` whenever `MIGRATIONS_DATABASE_URL` is set. If you do not pass `MIGRATIONS_DATABASE_URL` (for example on an external database), either set `POSTGRES_APP_USER=senddock` in `.env` or create the `senddock_app` role manually using the SQL in [Configuration → Database roles](/self-hosting/configuration#database-roles).
 
 ### Container crashes on startup with `pq: SSL is not enabled on the server`
 

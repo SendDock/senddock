@@ -28,10 +28,10 @@ All configuration is done via environment variables. For self-hosting deployment
 | `ENCRYPTION_KEYS` | Comma-separated list of encryption keys (**newest first**, min 32 chars each) for zero-downtime key rotation. Takes precedence over `ENCRYPTION_KEY`. New writes always use the first key; reads decrypt with any key in the list and lazily re-encrypt with the newest key. SendDock refuses to boot if configured keys cannot decrypt existing stored data. | — |
 | `JWT_SECRET_PREVIOUS` | Optional previous `JWT_SECRET` accepted during a short grace window when verifying unsubscribe and click-tracking link signatures after rotating `JWT_SECRET`. Sessions are still invalidated immediately. | — |
 | `WEBHOOK_ALLOWED_PORTS` | Comma-separated list of TCP ports allowed for outbound webhook URLs. Requests targeting any other port are rejected unless **Allow private network destinations** is enabled on a self-hosted instance. | `80,443` |
-| `SYSTEM_SMTP_HOST` | Optional SMTP relay hostname used for system emails such as password reset links. When unset on self-hosted instances, the **Forgot password?** page directs admins to `senddock-cli admin reset-password`. | — |
+| `SYSTEM_SMTP_HOST` | Optional SMTP relay hostname used for system emails such as password reset links. Uses strict TLS verification (non-localhost relays must present a valid certificate). When unset on self-hosted instances, the **Forgot password?** page directs admins to `senddock-cli admin reset-password`. | — |
 | `SYSTEM_SMTP_PORT` | SMTP port for `SYSTEM_SMTP_HOST`. | `587` |
-| `SYSTEM_SMTP_USER` | SMTP authentication username for `SYSTEM_SMTP_HOST`. | — |
-| `SYSTEM_SMTP_PASSWORD` | SMTP authentication password for `SYSTEM_SMTP_HOST`. | — |
+| `SYSTEM_SMTP_USER` | Optional SMTP authentication username for `SYSTEM_SMTP_HOST` (omit both `USER` and `PASSWORD` for unauthenticated internal relays). | — |
+| `SYSTEM_SMTP_PASSWORD` | Optional SMTP authentication password for `SYSTEM_SMTP_HOST`. | — |
 | `SYSTEM_SMTP_FROM` | Sender address (`From`) for system emails (required alongside `SYSTEM_SMTP_HOST`). | — |
 
 ## Compose-only (not read by the binary)
@@ -40,7 +40,7 @@ These are consumed by the bundled `docker-compose.image.yml` / `docker-compose.p
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `POSTGRES_PASSWORD` | Password for the bundled Postgres owner/migration role (`senddock`). Required — both production composes refuse to start while it is unset or empty, which is why `.env.production.example` ships it empty. Generate with `openssl rand -base64 32`. | — |
+| `POSTGRES_PASSWORD` | Password for the bundled Postgres owner/migration role (`senddock`). Required — both production composes refuse to start while it is unset or empty, which is why `.env.production.example` ships it empty. Generate with `openssl rand -hex 24` (hex avoids `/` characters in Postgres connection URIs). | — |
 | `POSTGRES_APP_PASSWORD` | Optional separate password for the DML-only runtime Postgres role (`senddock_app`) created by the bundled Compose init script. Defaults to `POSTGRES_PASSWORD`. | `$POSTGRES_PASSWORD` |
 | `POSTGRES_APP_USER` | Username for the runtime Postgres role in the bundled Compose files. Existing pre-v0.9 volumes that were initialized without the split-role script can set `POSTGRES_APP_USER=senddock` to keep using the single role until migrating. | `senddock_app` |
 | `SENDDOCK_PORT` | Host port the SendDock container is exposed on. Mapped to `8080` inside the container (which is what `PORT` controls). Set to e.g. `9090` to reach SendDock at `http://host:9090`. | `8080` |

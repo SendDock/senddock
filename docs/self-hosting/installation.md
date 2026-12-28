@@ -90,8 +90,8 @@ Create `.env` next to it:
 
 ```bash
 cat > .env <<EOF
-POSTGRES_PASSWORD=$(openssl rand -base64 32)
-POSTGRES_APP_PASSWORD=$(openssl rand -base64 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
 ENCRYPTION_KEY=$(openssl rand -hex 32)
 SENDDOCK_PORT=8080
@@ -113,8 +113,8 @@ The snippet above is the minimum to boot. Below is the complete reference — pa
 ```bash
 # === REQUIRED ===
 
-# Postgres password — generate with: openssl rand -base64 32
-POSTGRES_PASSWORD=change-me-openssl-rand-base64-32
+# Postgres password — generate with: openssl rand -hex 24 (hex avoids URL-breaking '/' chars)
+POSTGRES_PASSWORD=change-me-openssl-rand-hex-24
 
 # JWT signing secret (min 32 chars) — generate with: openssl rand -hex 32
 JWT_SECRET=change-me-openssl-rand-hex-32
@@ -123,7 +123,7 @@ JWT_SECRET=change-me-openssl-rand-hex-32
 
 # Separate password for the DML-only runtime Postgres role (senddock_app).
 # Defaults to POSTGRES_PASSWORD when unset.
-# POSTGRES_APP_PASSWORD=change-me-openssl-rand-base64-32
+# POSTGRES_APP_PASSWORD=change-me-openssl-rand-hex-24
 # Set POSTGRES_APP_USER=senddock if upgrading an existing pre-v0.9 Postgres volume
 # initialized before the split-role init script.
 # POSTGRES_APP_USER=senddock_app
@@ -220,8 +220,8 @@ The template pulls `ghcr.io/senddock/senddock:latest`, so a fresh install always
 To manage the stack yourself instead — pinning a version, adding the Watchtower override, or editing the compose by hand — use Dokploy's **Docker Compose** service type:
 
 1. **Dokploy → Project → Create Service → Docker Compose**
-2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Because Dokploy raw compose does not include the local `./scripts/postgres/01-init-roles.sh` file, remove that bind-mount line from the `postgres` service and set `POSTGRES_APP_USER=senddock` in Dokploy's environment variables (or provision a separate `senddock_app` role manually via [Database roles](/self-hosting/configuration#database-roles)). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower).
-3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`, `POSTGRES_APP_USER=senddock` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). The public URL is set from the dashboard after first boot.
+2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Because Dokploy raw compose does not include the local `./scripts/postgres/01-init-roles.sh` file, remove that bind-mount line from the `postgres` service — `entrypoint.sh` automatically provisions `senddock_app` via `senddock-cli migrate ensure-role` on boot (or set `POSTGRES_APP_USER=senddock` to use the single role). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower).
+3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). Use `openssl rand -hex 24` for Postgres passwords so no `/` breaks the connection URI. The public URL is set from the dashboard after first boot.
 4. Map the service's port 8080 to your domain via Dokploy's Traefik integration.
 5. Deploy.
 
@@ -241,7 +241,7 @@ cd senddock
 cp .env.production.example .env
 # edit .env and set the two required values:
 #   JWT_SECRET        -> openssl rand -hex 32
-#   POSTGRES_PASSWORD -> openssl rand -base64 32
+#   POSTGRES_PASSWORD -> openssl rand -hex 24
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -402,16 +402,17 @@ If you prefer not to use Docker at all:
 
 ```bash
 cd frontend && npm ci && npm run build && cd ..
-cd backend && make build
+cd backend && cp .env.example .env
+# edit backend/.env and set DATABASE_URL, JWT_SECRET, ENCRYPTION_KEY
+make build
 ```
 
 ### Run
 
 ```bash
 cd backend
-cp .env.example .env
-# fill DATABASE_URL, JWT_SECRET
 make migrate
+set -a && source .env && set +a
 ./bin/senddock
 ```
 

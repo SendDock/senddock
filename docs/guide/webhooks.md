@@ -143,15 +143,22 @@ To verify on your side, recompute the HMAC with the same secret and compare in c
 import crypto from 'node:crypto'
 
 function verify(rawBody, header, secret) {
-  const [tPart, vPart] = header.split(',')
-  const t = tPart.replace(/^t=/, '')
-  const sig = vPart.replace(/^v1=/, '')
+  if (typeof header !== 'string') return false
+  const parts = header.split(',')
+  if (parts.length !== 2) return false
+  const [tPart, vPart] = parts
+  if (!tPart.startsWith('t=') || !vPart.startsWith('v1=')) return false
+  const t = tPart.slice(2)
+  const sig = vPart.slice(3)
 
   const mac = crypto.createHmac('sha256', secret)
   mac.update(`${t}.${rawBody}`)
   const expected = mac.digest('hex')
 
-  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
+  const sigBuf = Buffer.from(sig)
+  const expBuf = Buffer.from(expected)
+  if (sigBuf.length !== expBuf.length) return false
+  return crypto.timingSafeEqual(sigBuf, expBuf)
 }
 ```
 

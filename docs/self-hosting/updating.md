@@ -15,6 +15,12 @@ The update path depends on which install you started from.
 
 In every case **your data is preserved**. Postgres lives in a named Docker volume that is not touched by image updates. Migrations are run by `goose`, which deduplicates against the `goose_db_version` table and only applies what hasn't been applied before.
 
+::: warning Upgrading from v0.8.x to v0.9.0
+- **Split database roles (`senddock_app`):** The v0.9 Compose files default `DATABASE_URL` to the DML-only `senddock_app` role and run migrations through `MIGRATIONS_DATABASE_URL` (`senddock`). On existing pre-v0.9 volumes, `entrypoint.sh` automatically runs `senddock-cli migrate ensure-role` after `goose up` to create `senddock_app` and grant table/sequence permissions. If you manage Postgres externally without `MIGRATIONS_DATABASE_URL`, set `POSTGRES_APP_USER=senddock` or run the grants in [Configuration → Database roles](./configuration#database-roles).
+- **Removed self-hosted env fallbacks:** `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` are no longer read from the environment on self-hosted installs (configure both under **Instance** in the dashboard), and `DEPLOYMENT_MODE` has been replaced by `CLOUD=true|false`.
+- **Encryption key separation:** Existing installs without `ENCRYPTION_KEY` continue working via the `JWT_SECRET` fallback with a startup warning. Follow [Rotating Secrets](./rotating-secrets) to split `ENCRYPTION_KEY` before rotating `JWT_SECRET`.
+:::
+
 ---
 
 ## Updating a prebuilt image install
@@ -114,7 +120,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       WATCHTOWER_HTTP_API_UPDATE: "true"
-      WATCHTOWER_HTTP_API_TOKEN: "change-this-to-a-long-random-string"
+      WATCHTOWER_HTTP_API_TOKEN: "${SENDDOCK_WATCHTOWER_TOKEN:?Set SENDDOCK_WATCHTOWER_TOKEN in .env}"
       WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"
       WATCHTOWER_CLEANUP: "true"
       WATCHTOWER_LABEL_ENABLE: "true"
@@ -126,7 +132,7 @@ services:
     environment:
       # ... your existing env vars ...
       SENDDOCK_WATCHTOWER_URL: http://watchtower:8080
-      SENDDOCK_WATCHTOWER_TOKEN: change-this-to-a-long-random-string
+      SENDDOCK_WATCHTOWER_TOKEN: "${SENDDOCK_WATCHTOWER_TOKEN:?Set SENDDOCK_WATCHTOWER_TOKEN in .env}"
 ```
 
 What each piece does:
