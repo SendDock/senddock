@@ -11,7 +11,7 @@ Migrations are **forward-only** and run automatically on container start. They'r
 | What | Where it lives | Need it? |
 |---|---|---|
 | Postgres data | `pgdata` volume | **Yes** — subscribers, templates, projects, logs, campaigns, API keys, audit log, encrypted SMTP credentials. |
-| `.env` | Repo root on the host | **Yes** — `JWT_SECRET` signs click-tracking, unsubscribe and session tokens; `POSTGRES_PASSWORD` is needed to read the dump back. Losing `JWT_SECRET` invalidates every active session and every tracking / unsubscribe URL signed against it. |
+| `.env` | Repo root on the host | **Yes** — `JWT_SECRET` signs click-tracking, unsubscribe and session tokens; `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` encrypt SMTP/IMAP credentials and Pro license keys at rest; `POSTGRES_PASSWORD` (and `POSTGRES_APP_PASSWORD`) authenticate Postgres. Losing `ENCRYPTION_KEY` prevents SendDock from decrypting stored credentials on startup; losing `JWT_SECRET` invalidates every active session and signed link. |
 | `docker-compose.yml` | Repo root on the host | Helpful — captures any tag pin, port override or Watchtower wiring you've added. |
 | Redis data | `redisdata` volume | No — only caches and counters; rebuilds from the database on next boot. |
 
@@ -59,7 +59,7 @@ Local backups protect against application-level corruption — they don't protec
 
 This is the full recovery path — a brand-new host, or the same host after a `down -v`. Restore into an **empty** database so nothing collides.
 
-1. Bring up a fresh stack with the **same `JWT_SECRET` and `POSTGRES_PASSWORD`** as the backup (restore your `.env` first). Let it start once so migrations create the schema, or restore into the empty database directly — both work; the `--clean` flags below make the restore authoritative either way.
+1. Bring up a fresh stack with the **same `JWT_SECRET`, `ENCRYPTION_KEY` / `ENCRYPTION_KEYS`, and `POSTGRES_PASSWORD`** as the backup (restore your `.env` first). Let it start once so migrations create the schema, or restore into the empty database directly — both work; the `--clean` flags below make the restore authoritative either way.
 
 2. Restore the dump.
 
@@ -83,14 +83,14 @@ This is the full recovery path — a brand-new host, or the same host after a `d
    docker compose restart senddock
    ```
 
-The restored database keeps every project, subscriber, template, suppression entry and log row. Because SMTP credentials are encrypted with `JWT_SECRET`, they only decrypt if you restored the matching `.env` — this is why the secret is part of the backup, not an afterthought.
+The restored database keeps every project, subscriber, template, suppression entry and log row. Because SMTP/IMAP credentials and license keys are encrypted at rest with `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (or `JWT_SECRET` on legacy installs), SendDock checks decryption on startup and refuses to boot if the matching `.env` keys are missing — this is why `.env` is part of the backup, not an afterthought.
 
 ## Rehearse the restore
 
 The only thing worse than no backup is a backup you've never restored. Once a month, spin up a throwaway Postgres container, `pg_restore` the latest dump into it, and confirm the row counts match production:
 
 ```bash
-docker run --rm -d --name senddock-restore-test -e POSTGRES_PASSWORD=test -e POSTGRES_USER=senddock -e POSTGRES_DB=senddock postgres:16
+docker run --rm -d --name senddock-restore-test -e POSTGRES_PASSWORD=test -e POSTGRES_USER=senddock -e POSTGRES_DB=senddock postgres:17
 docker cp senddock-backup-YYYY-MM-DD.dump senddock-restore-test:/tmp/in.dump
 docker exec senddock-restore-test pg_restore -U senddock -d senddock -j 4 /tmp/in.dump
 docker exec senddock-restore-test psql -U senddock -d senddock -c "SELECT count(*) FROM subscribers;"

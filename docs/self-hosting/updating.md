@@ -32,14 +32,14 @@ What happens:
 
 1. `docker compose pull` fetches the latest `ghcr.io/senddock/senddock` image from GitHub Container Registry. Postgres and Redis images update too unless you've pinned them.
 2. `docker compose up -d` recreates the `senddock` container with the new image. Postgres and Redis containers stay running unless their image changed.
-3. The new container's entrypoint runs `goose -dir /app/migrations postgres "$DATABASE_URL" up`, which applies any new migrations. Existing rows in `goose_db_version` are skipped.
+3. The new container's entrypoint runs `goose up` against `MIGRATIONS_DATABASE_URL` (falling back to `DATABASE_URL` on single-role setups) and unsets `MIGRATIONS_DATABASE_URL` before starting the server. Existing rows in `goose_db_version` are skipped.
 4. The healthcheck in `docker-compose.yml` flips to "healthy" once `/health` returns 200 — usually within 10 seconds.
 
 What is preserved:
 
 - `pgdata` volume (subscribers, templates, projects, logs, campaigns, API keys, audit log, **and — on self-hosted — your public URL, session timeout and activated license key**, which now live in the database)
 - `redisdata` volume (caches; not critical, will rebuild)
-- `.env` (secrets and configuration; the public URL and license key are deprecated here — see [Instance settings](/guide/instance-settings))
+- `.env` (secrets and host wiring; on self-hosted instances, public URL and license key live in the database — see [Instance settings](/guide/instance-settings))
 
 Pin the version in `docker-compose.yml` to control update timing:
 
@@ -212,7 +212,7 @@ Whatever orchestrator you use (Kubernetes, Nomad, plain systemd-with-podman), th
 
 1. Pull the new image.
 2. Stop the old container.
-3. Start a new container against the same `DATABASE_URL` and `JWT_SECRET`.
+3. Start a new container against the same `DATABASE_URL`, `JWT_SECRET`, and `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (plus `MIGRATIONS_DATABASE_URL` if using split Postgres roles).
 4. The entrypoint runs `goose up`. New migrations apply, old ones are skipped.
 
 ---
@@ -257,8 +257,10 @@ This picks up the older code and rebuilds.
 If a single migration is the problem:
 
 ```bash
-docker compose exec senddock goose -dir /app/migrations postgres "$DATABASE_URL" down
+docker compose run --rm --entrypoint senddock-cli senddock migrate down
 ```
+
+Using `docker compose run --rm` gives `senddock-cli` access to `MIGRATIONS_DATABASE_URL` (the DDL role), since the running server container unsets it on startup. On single-role setups where `DATABASE_URL` has DDL privileges, `docker compose exec senddock senddock-cli migrate down` works too.
 
 Run it once per migration you want to undo. Verify the application still starts before doing more.
 

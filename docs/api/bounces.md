@@ -56,10 +56,10 @@ PUT /api/v1/projects/{id}/bounce-imap
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `enabled` | bool | yes | When `false`, the poller stops scanning this mailbox. |
-| `host` | string | yes if `enabled` | TLS-only — plaintext IMAP is rejected. |
+| `host` | string | yes if `enabled` | TLS-only — plaintext IMAP is rejected. Validated against the SSRF guard (private/loopback hosts require **Allow private network destinations** under **Instance** on self-hosted). |
 | `port` | int | yes if `enabled` | Typically `993`. |
 | `user` | string | yes if `enabled` | Mailbox account. |
-| `password` | string | yes if `enabled` (or omit to keep current) | Encrypted at rest with the same key SMTP uses. |
+| `password` | string | yes if `enabled` (or omit to keep current) | Encrypted at rest with `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (falls back to `JWT_SECRET`). |
 | `folder` | string | no (default `INBOX`) | Folder name to scan. |
 
 The poller logs in over TLS, scans for unread messages, parses `Final-Recipient` (RFC 3464) first, falls back to scanning for `5xx` lines, adds matched recipients to the [suppression list](./suppressions), and marks each matched bounce message `\Seen` (unrelated unread messages are left unread, and nothing is ever deleted).

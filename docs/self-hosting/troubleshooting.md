@@ -75,7 +75,13 @@ Same root cause as above. The pixel is `GET /t/{logId}.gif` on the backend (retu
 
 1. **Renew the certificate** on your mail server. This is the right fix.
 2. **Switch port:** if you're on `465` (implicit TLS) and getting handshake errors, try `587` (STARTTLS) or vice-versa. SendDock auto-detects from the port.
-3. **Last resort:** SendDock currently skips strict certificate validation for outgoing SMTP connections so a flaky cert doesn't block your sends. Mail still goes out over TLS, you just don't get man-in-the-middle protection. Renew the cert ASAP.
+3. **Last resort (self-hosted relay you control):** SendDock verifies SMTP TLS certificates strictly by default. If you cannot renew the certificate right away on a relay you control, enable **Allow insecure TLS** under **Project → SMTP Settings** (see [SMTP Setup → TLS certificates](/guide/smtp#tls-certificates)). Mail still travels over TLS without certificate verification — treat it as a temporary stopgap and renew the certificate ASAP.
+
+### `destination resolves to a private or reserved address` (SMTP, IMAP, or webhooks)
+
+**Cause:** SendDock's outbound SSRF guard blocks loopback (`127.0.0.1`, `localhost`), RFC 1918 private networks (`10.x`, `172.16.x`, `192.168.x`), link-local, and cloud metadata addresses by default.
+
+**Fix:** If your self-hosted instance intentionally connects to an internal SMTP relay (such as Mailpit or Postfix on a Docker/VPN network), an internal IMAP server, or an internal webhook receiver, have a workspace owner enable **Allow private network destinations (self-hosted only)** under **Instance** (see [Instance settings → Outbound destinations](/guide/instance-settings#outbound-destinations)). For webhooks on non-standard ports, also add the port to `WEBHOOK_ALLOWED_PORTS` (defaults to `80,443`).
 
 ### `connection refused` when sending
 
@@ -96,6 +102,18 @@ Same root cause as above. The pixel is `GET /t/{logId}.gif` on the backend (retu
 **Cause:** Backend and frontend are on different origins and CORS isn't configured to send credentials.
 
 **Fix:** Set `FRONTEND_URL` to the exact origin of your dashboard, e.g. `https://email.mycompany.com` (no trailing slash, scheme included). The CORS middleware uses this to set `Access-Control-Allow-Origin` and `Access-Control-Allow-Credentials: true`.
+
+### Locked out of admin account (forgot password on self-hosted)
+
+**Cause:** Email-based password reset on `/forgot-password` requires `SYSTEM_SMTP_HOST` and `SYSTEM_SMTP_FROM` to be configured. Without them, `/forgot-password` cannot send a reset link.
+
+**Fix:** Reset the password directly from the server with [`senddock-cli`](/self-hosting/cli#admin-reset-password):
+
+```bash
+docker compose exec senddock senddock-cli admin reset-password --email admin@example.com
+```
+
+This updates the password and immediately revokes all active refresh tokens for that account.
 
 ### `JWT_SECRET must be at least 32 characters` panic at startup
 
@@ -156,6 +174,12 @@ If goose printed an error (e.g. couldn't connect to Postgres, or hit a conflicti
 ```bash
 cd backend && make migrate
 ```
+
+### `role "senddock_app" does not exist` or `permission denied` after upgrading to v0.9
+
+**Cause:** You upgraded an existing pre-v0.9 Postgres volume to the new `docker-compose.image.yml` (which defaults `DATABASE_URL` to the DML-only `senddock_app` role created by `scripts/postgres/01-init-roles.sh` on fresh volumes). Postgres only runs `/docker-entrypoint-initdb.d/*` when initializing an empty data directory.
+
+**Fix:** Either keep using the existing single role by adding `POSTGRES_APP_USER=senddock` to `.env`, or create the `senddock_app` role manually using the SQL in [Configuration → Database roles](/self-hosting/configuration#database-roles).
 
 ### Container crashes on startup with `pq: SSL is not enabled on the server`
 
@@ -275,7 +299,7 @@ If `REDIS_URL` is set but Redis is unreachable, SendDock falls back to direct da
 
 If your issue isn't here, open an issue on [GitHub](https://github.com/SendDock/senddock/issues) with:
 
-- SendDock version (`docker logs senddock | grep version` or check the bottom of the dashboard)
+- SendDock version (`docker compose exec senddock senddock-cli version` or check the bottom of the dashboard)
 - Deployment mode (`self-hosted` / `cloud`)
 - Relevant logs (redact secrets)
 - Steps to reproduce

@@ -1,6 +1,6 @@
 # Email Sending API
 
-`/send`, `/send/batch`, `/broadcast` and `/stats` accept both cookie auth and API key auth (`Authorization: Bearer sk_...`). `/logs` and `/smtp/test` are cookie-only.
+`/send` and `/send/batch` (`send` scope), `/broadcast` (`broadcast` scope), and `/stats` (`stats:read` scope) accept both cookie auth and scoped API key auth (`Authorization: Bearer sk_...`). `/logs`, `/logs/export.csv`, `/broadcasts`, and `/smtp/test` are cookie-only.
 
 ## Send
 

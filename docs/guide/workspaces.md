@@ -10,7 +10,7 @@ Workspaces fix the first problem and let you keep the second clean: split your *
 
 ## The workspace switcher
 
-The dashboard header has a switcher pinned to the left of `+ New Project`. It shows the **active** workspace name; click it to:
+The left sidebar has a workspace switcher under **WORKSPACE**. It shows the **active** workspace name; click it to:
 
 - Switch to another workspace you belong to.
 - Open **Manage workspace** for the active workspace.

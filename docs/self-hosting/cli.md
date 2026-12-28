@@ -97,9 +97,11 @@ Flags:
 Run `goose` database migrations directly from the CLI using `MIGRATIONS_DATABASE_URL` (falling back to `DATABASE_URL`):
 
 ```bash
-docker compose exec senddock senddock-cli migrate status
-docker compose exec senddock senddock-cli migrate up
+docker compose run --rm --entrypoint senddock-cli senddock migrate status
+docker compose run --rm --entrypoint senddock-cli senddock migrate up
 ```
+
+Use `docker compose run --rm --entrypoint senddock-cli` on split-role deployments because the running server container unsets `MIGRATIONS_DATABASE_URL` at startup. On single-role setups where `DATABASE_URL` owns the schema, `docker compose exec senddock senddock-cli migrate status` works as well.
 
 Flags:
 - `--dir <path>` (optional; auto-detects `./migrations`, `/app/migrations`, or `./backend/migrations`)

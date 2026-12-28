@@ -220,8 +220,8 @@ The template pulls `ghcr.io/senddock/senddock:latest`, so a fresh install always
 To manage the stack yourself instead — pinning a version, adding the Watchtower override, or editing the compose by hand — use Dokploy's **Docker Compose** service type:
 
 1. **Dokploy → Project → Create Service → Docker Compose**
-2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower) if you want the dashboard's "Update now" button to work directly from SendDock.
-3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). The public URL is set from the dashboard after first boot.
+2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Because Dokploy raw compose does not include the local `./scripts/postgres/01-init-roles.sh` file, remove that bind-mount line from the `postgres` service and set `POSTGRES_APP_USER=senddock` in Dokploy's environment variables (or provision a separate `senddock_app` role manually via [Database roles](/self-hosting/configuration#database-roles)). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower).
+3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`, `POSTGRES_APP_USER=senddock` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). The public URL is set from the dashboard after first boot.
 4. Map the service's port 8080 to your domain via Dokploy's Traefik integration.
 5. Deploy.
 

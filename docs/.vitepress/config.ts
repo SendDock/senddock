@@ -5,7 +5,7 @@ export default defineConfig({
   description: 'Open-source email marketing platform',
   appearance: 'dark',
   cleanUrls: true,
-  srcExclude: ['**/internal/**', 'internal/**'],
+  srcExclude: ['**/internal/**', 'internal/**', 'public/**'],
   sitemap: {
     hostname: 'https://docs.senddock.dev',
   },

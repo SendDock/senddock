@@ -236,7 +236,7 @@ Self-hosting UX release. Headline is a brand-new one-line installer (`curl sendd
 
 ## [0.6.5.1] — 2026-06-12
 
-Security and authentication patch on top of [0.6.5](#065--2026-05-28). Adds opt-in two-factor authentication and hardens multi-tenant access checks across the dashboard API. Upgrading is a drop-in image bump; the 2FA migration is applied automatically on startup.
+Security and authentication patch on top of [0.6.5](#_0-6-5-—-2026-05-28). Adds opt-in two-factor authentication and hardens multi-tenant access checks across the dashboard API. Upgrading is a drop-in image bump; the 2FA migration is applied automatically on startup.
 
 ### Added
 
@@ -248,7 +248,7 @@ Security and authentication patch on top of [0.6.5](#065--2026-05-28). Adds opt-
 
 ## [0.6.5] — 2026-05-28
 
-Quality-of-life release: persistent profile sidebar, Account and Billing pages, one-click updates via Watchtower, an email log detail drawer, plus a fix that closes the loop on broadcast restart recovery from [0.6.4](#064--2026-05-08).
+Quality-of-life release: persistent profile sidebar, Account and Billing pages, one-click updates via Watchtower, an email log detail drawer, plus a fix that closes the loop on broadcast restart recovery from [0.6.4](#_0-6-4-—-2026-05-08).
 
 ### Added
 
@@ -288,7 +288,7 @@ Quality-of-life release: persistent profile sidebar, Account and Billing pages, 
 
 ## [0.6.4.1] — 2026-05-08
 
-Hotfix on top of [0.6.4](#064--2026-05-08). No new features, no DB migrations — drop-in replacement for any 0.6.x deployment showing the "restart every ~5 hours" pattern.
+Hotfix on top of [0.6.4](#_0-6-4-—-2026-05-08). No new features, no DB migrations — drop-in replacement for any 0.6.x deployment showing the "restart every ~5 hours" pattern.
 
 ### Fixed
 
@@ -301,7 +301,7 @@ Hotfix on top of [0.6.4](#064--2026-05-08). No new features, no DB migrations �
 
 ## [0.6.4] — 2026-05-08
 
-> **⚠️ Deprecated — upgrade to [0.6.4.1](#0641--2026-05-08).** Affected by a Redis rate-limiter bug that crashes the container in a restart loop ~5 hours after every boot. The fix lives in 0.6.4.1 with no migrations or breaking changes.
+> **⚠️ Deprecated — upgrade to [0.6.4.1](#_0-6-4-1-—-2026-05-08).** Affected by a Redis rate-limiter bug that crashes the container in a restart loop ~5 hours after every boot. The fix lives in 0.6.4.1 with no migrations or breaking changes.
 
 
 
@@ -325,7 +325,7 @@ Hotfix on top of [0.6.4](#064--2026-05-08). No new features, no DB migrations �
 
 ## [0.6.3] — 2026-05-06
 
-> **⚠️ Deprecated — upgrade to [0.6.4.1](#0641--2026-05-08).** Same restart-loop bug as 0.6.4 (rate limiter eventually 429-ing the container's own healthcheck), plus its own crash trigger from the synchronous DB ping introduced here. Both are fixed in 0.6.4.1.
+> **⚠️ Deprecated — upgrade to [0.6.4.1](#_0-6-4-1-—-2026-05-08).** Same restart-loop bug as 0.6.4 (rate limiter eventually 429-ing the container's own healthcheck), plus its own crash trigger from the synchronous DB ping introduced here. Both are fixed in 0.6.4.1.
 
 
 
