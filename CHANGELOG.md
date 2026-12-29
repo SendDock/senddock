@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Releases are also published on [GitHub](https://github.com/SendDock/senddock/releases) and the `ghcr.io/senddock/senddock` image carries the matching tag.
 
-## [0.9.0] — 2026-12-27
+## [0.9.0] — 2026-12-29
 
 ### Added
 
