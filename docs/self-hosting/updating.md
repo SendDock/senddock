@@ -1,6 +1,6 @@
 # Updating
 
-SendDock checks for new releases on its own and tells you when one is available. The dashboard displays the current version next to the logout button. When a newer version is published on GitHub, the version label turns into a yellow "Update available" badge — click it to see what changed and copy the update command.
+SendDock checks for new releases on its own and tells you when one is available. The dashboard displays the current version at the top of the left sidebar next to the **SendDock** title. When a newer version is published on GitHub, the version label turns into a yellow "Update available" badge — click it to see what changed and copy the update command.
 
 Behind the scenes the dashboard polls `GET /api/v1/version` once on load. The backend caches the GitHub releases response in Redis for 1 hour, so check traffic stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
 
@@ -8,18 +8,24 @@ The update path depends on which install you started from.
 
 | Install path | Update command |
 |---|---|
-| install.sh (Option 1) | **"Update now"** in the dashboard nav (Watchtower auto-wired) — or `docker compose pull && docker compose up -d` as a manual fallback |
+| install.sh (Option 1) | **"Update now"** in the dashboard sidebar (Watchtower auto-wired) — or `docker compose pull && docker compose up -d` as a manual fallback |
 | Manual Docker Compose (Option 2) | `docker compose pull && docker compose up -d` |
 | Dokploy (Option 3) | One-click **"Redeploy"** in the Dokploy UI |
 | Build from source (Option 4) | `git pull && docker compose -f docker-compose.prod.yml up -d --build` |
 
 In every case **your data is preserved**. Postgres lives in a named Docker volume that is not touched by image updates. Migrations are run by `goose`, which deduplicates against the `goose_db_version` table and only applies what hasn't been applied before.
 
+::: warning Upgrading from v0.8.x to v0.9.0
+- **Split database roles (`senddock_app`):** The v0.9 Compose files default `DATABASE_URL` to the DML-only `senddock_app` role and run migrations through `MIGRATIONS_DATABASE_URL` (`senddock`). On existing pre-v0.9 volumes, `entrypoint.sh` automatically runs `senddock-cli migrate ensure-role` after `goose up` to create `senddock_app` and grant table/sequence permissions. If you manage Postgres externally without `MIGRATIONS_DATABASE_URL`, set `POSTGRES_APP_USER=senddock` or run the grants in [Configuration → Database roles](./configuration#database-roles).
+- **Removed self-hosted env fallbacks:** `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` are no longer read from the environment on self-hosted installs (configure both under **Instance** in the dashboard), and `DEPLOYMENT_MODE` has been replaced by `CLOUD=true|false`.
+- **Encryption key separation:** Existing installs without `ENCRYPTION_KEY` continue working via the `JWT_SECRET` fallback with a startup warning. Follow [Rotating Secrets](./rotating-secrets) to split `ENCRYPTION_KEY` before rotating `JWT_SECRET`.
+:::
+
 ---
 
 ## Updating a prebuilt image install
 
-Use this when you installed via the canonical `ghcr.io/senddock/senddock` image — either through `install.sh` (Option 1) or Manual Docker Compose (Option 2) in [Installation](./installation). If `install.sh` set up Watchtower for you, **click "Update now"** in the dashboard nav instead of running the command below; the result is identical.
+Use this when you installed via the canonical `ghcr.io/senddock/senddock` image — either through `install.sh` (Option 1) or Manual Docker Compose (Option 2) in [Installation](./installation). If `install.sh` set up Watchtower for you, **click "Update now"** from the update badge in the dashboard sidebar instead of running the command below; the result is identical.
 
 ```bash
 cd senddock
@@ -32,28 +38,28 @@ What happens:
 
 1. `docker compose pull` fetches the latest `ghcr.io/senddock/senddock` image from GitHub Container Registry. Postgres and Redis images update too unless you've pinned them.
 2. `docker compose up -d` recreates the `senddock` container with the new image. Postgres and Redis containers stay running unless their image changed.
-3. The new container's entrypoint runs `goose -dir /app/migrations postgres "$DATABASE_URL" up`, which applies any new migrations. Existing rows in `goose_db_version` are skipped.
+3. The new container's entrypoint runs `goose up` against `MIGRATIONS_DATABASE_URL` (falling back to `DATABASE_URL` on single-role setups) and unsets `MIGRATIONS_DATABASE_URL` before starting the server. Existing rows in `goose_db_version` are skipped.
 4. The healthcheck in `docker-compose.yml` flips to "healthy" once `/health` returns 200 — usually within 10 seconds.
 
 What is preserved:
 
 - `pgdata` volume (subscribers, templates, projects, logs, campaigns, API keys, audit log, **and — on self-hosted — your public URL, session timeout and activated license key**, which now live in the database)
 - `redisdata` volume (caches; not critical, will rebuild)
-- `.env` (secrets and configuration; the public URL and license key are deprecated here — see [Instance settings](/guide/instance-settings))
+- `.env` (secrets and host wiring; on self-hosted instances, public URL and license key live in the database — see [Instance settings](/guide/instance-settings))
 
 Pin the version in `docker-compose.yml` to control update timing:
 
 ```yaml
 services:
   senddock:
-    image: ghcr.io/senddock/senddock:0.8.2
+    image: ghcr.io/senddock/senddock:0.9.0
 ```
 
 When you decide to upgrade, edit the tag, then `docker compose pull && docker compose up -d`.
 
 ### License key on update
 
-The license validator caches its last-good response for 1 hour. After an update the new container runs through validation again on first startup. If your subscription is active, Pro features unlock immediately. If the license has expired or been revoked, Pro routes start returning `402 Payment Required` on the next validation tick — Core features remain fully available.
+The license validator caches its validation result for 1 hour (and keeps the last-good result for up to 24 hours if Lemon Squeezy is unreachable). After an update the new container runs through validation again on first startup. If your subscription is active, Pro features unlock immediately. If the license has expired or been revoked, Pro routes start returning `402 Payment Required` on the next validation check — Core features remain fully available.
 
 ---
 
@@ -92,7 +98,7 @@ If the build fails or the app never becomes healthy, check `docker compose -f do
 
 ## One-click updates from the dashboard (Watchtower)
 
-The dashboard ships with an **"Update available"** badge in the top nav. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://containrrr.dev/watchtower/) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
+The dashboard ships with an **"Update available"** badge at the top of the dashboard sidebar. Click it → modal opens with release notes → **"Update now"** button → SendDock asks [Watchtower](https://github.com/nicholas-fedor/watchtower) to pull the new image and recreate the container. The dashboard polls `/api/v1/version` every 2 seconds and shows a success toast when the new version is live. Postgres + Redis volumes are preserved.
 
 ::: tip Already wired up if you used setup.sh
 The `scripts/setup.sh` installer drops a `docker-compose.override.yml` next to the main compose file with Watchtower fully wired (label-scoped to SendDock, HTTP-API-only, no auto-polling). The "Update now" button works out of the box — no extra steps. Skip the manual block below.
@@ -114,7 +120,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     environment:
       WATCHTOWER_HTTP_API_UPDATE: "true"
-      WATCHTOWER_HTTP_API_TOKEN: "change-this-to-a-long-random-string"
+      WATCHTOWER_HTTP_API_TOKEN: "${SENDDOCK_WATCHTOWER_TOKEN:?Set SENDDOCK_WATCHTOWER_TOKEN in .env}"
       WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"
       WATCHTOWER_CLEANUP: "true"
       WATCHTOWER_LABEL_ENABLE: "true"
@@ -126,7 +132,7 @@ services:
     environment:
       # ... your existing env vars ...
       SENDDOCK_WATCHTOWER_URL: http://watchtower:8080
-      SENDDOCK_WATCHTOWER_TOKEN: change-this-to-a-long-random-string
+      SENDDOCK_WATCHTOWER_TOKEN: "${SENDDOCK_WATCHTOWER_TOKEN:?Set SENDDOCK_WATCHTOWER_TOKEN in .env}"
 ```
 
 What each piece does:
@@ -160,15 +166,18 @@ The dashboard's "Update available" badge and the Watchtower one-click button are
 
 ```json
 {
-  "current": "0.8.2",
-  "latest": "0.8.2",
-  "update_available": false,
-  "release_notes": "...",
-  "release_url": "https://github.com/SendDock/senddock/releases/tag/v0.8.2"
+  "current": "0.9.0",
+  "latest": "0.9.0",
+  "outdated": false,
+  "release_url": "https://github.com/SendDock/senddock/releases/tag/v0.9.0",
+  "notes": "...",
+  "checked_at": "2026-06-16T10:00:00Z",
+  "available": true,
+  "enabled": true
 }
 ```
 
-`current` is the version baked into the running binary; `latest` is the most recent published release fetched from GitHub. The backend caches the GitHub response in Redis for 1 hour, so polling this endpoint is cheap and stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
+`current` is the version baked into the running binary; `latest` is the most recent published release fetched from GitHub; `outdated` is `true` when `latest` is newer than `current`; `enabled` is `false` on Cloud mode (`CLOUD=true`). The backend caches the GitHub response in Redis for 1 hour, so polling this endpoint is cheap and stays well inside GitHub's anonymous rate limit even with hundreds of self-hosters.
 
 ### `GET /api/v1/update/auto-status`
 
@@ -177,12 +186,11 @@ The dashboard's "Update available" badge and the Watchtower one-click button are
   "configured": true,
   "healthy": true,
   "url": "http://watchtower:8080",
-  "last_check": "2026-06-16T10:00:00Z",
-  "last_error": null
+  "last_check": "2026-06-16T10:00:00Z"
 }
 ```
 
-Tells the dashboard whether the Watchtower integration is wired up and reachable. `configured` is `true` when both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` are set; `healthy` is `true` when the most recent ping to Watchtower's `/v1/update` endpoint succeeded. Cached for 30 seconds.
+Tells the dashboard whether the Watchtower integration is wired up and reachable. `configured` is `true` when both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` are set; `healthy` is `true` when the most recent ping to Watchtower's `/v1/update` endpoint succeeded (`last_error` is included only when a probe failed). Cached for 30 seconds.
 
 ### `POST /api/v1/update/trigger`
 
@@ -212,7 +220,7 @@ Whatever orchestrator you use (Kubernetes, Nomad, plain systemd-with-podman), th
 
 1. Pull the new image.
 2. Stop the old container.
-3. Start a new container against the same `DATABASE_URL` and `JWT_SECRET`.
+3. Start a new container against the same `DATABASE_URL`, `JWT_SECRET`, and `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (plus `MIGRATIONS_DATABASE_URL` if using split Postgres roles).
 4. The entrypoint runs `goose up`. New migrations apply, old ones are skipped.
 
 ---
@@ -257,8 +265,10 @@ This picks up the older code and rebuilds.
 If a single migration is the problem:
 
 ```bash
-docker compose exec senddock goose -dir /app/migrations postgres "$DATABASE_URL" down
+docker compose run --rm --entrypoint senddock-cli senddock migrate down
 ```
+
+Using `docker compose run --rm` gives `senddock-cli` access to `MIGRATIONS_DATABASE_URL` (the DDL role), since the running server container unsets it on startup. On single-role setups where `DATABASE_URL` has DDL privileges, `docker compose exec senddock senddock-cli migrate down` works too.
 
 Run it once per migration you want to undo. Verify the application still starts before doing more.
 

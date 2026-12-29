@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
 import { useWorkspaceStore } from '@/stores/workspaces'
 import { useLicenseStore } from '@/stores/license'
+import { useUsageStore } from '@/stores/usage'
 import { useToastStore } from '@/stores/toast'
 import { User, CreditCard, HardDrive, LogOut } from 'lucide-vue-next'
 import AppNavLink from '@/components/ui/AppNavLink.vue'
@@ -13,10 +14,17 @@ const auth = useAuthStore()
 const appStore = useAppStore()
 const workspaceStore = useWorkspaceStore()
 const licenseStore = useLicenseStore()
+const usageStore = useUsageStore()
 const toast = useToastStore()
 const router = useRouter()
 
 const isSelfHosted = computed(() => appStore.deploymentMode !== 'cloud')
+
+onMounted(() => {
+    if (isSelfHosted.value) {
+        licenseStore.fetch()
+    }
+})
 
 const initials = computed(() => {
     const source = (auth.name || auth.email || '').trim()
@@ -31,16 +39,27 @@ const initials = computed(() => {
 })
 
 const planLabel = computed(() => {
+    if (!isSelfHosted.value) {
+        const p = (usageStore.usage?.plan || auth.plan || 'free').toLowerCase()
+        if (p === 'starter') return 'Starter'
+        if (p === 'growth') return 'Growth'
+        if (p === 'scale') return 'Scale'
+        return 'Free'
+    }
+    const tier = licenseStore.tier
+    if (tier === 'team') return 'Team'
+    if (tier === 'pro') return 'Pro'
     const p = auth.plan?.toLowerCase() ?? ''
-    if (p === 'pro') return 'Pro'
     if (p === 'team') return 'Team'
+    if (p === 'pro') return 'Pro'
     return 'Free'
 })
 
 const planClass = computed(() => {
-    const p = auth.plan?.toLowerCase() ?? ''
-    if (p === 'pro') return 'bg-amber-500/15 text-amber-400 border-amber-500/30'
-    if (p === 'team') return 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+    const p = planLabel.value.toLowerCase()
+    if (p === 'team' || p === 'scale') return 'bg-purple-500/15 text-purple-400 border-purple-500/30'
+    if (p === 'growth') return 'bg-blue-500/15 text-blue-400 border-blue-500/30'
+    if (p === 'pro' || p === 'starter') return 'bg-amber-500/15 text-amber-400 border-amber-500/30'
     return 'bg-zinc-700/30 text-zinc-300 border-zinc-700'
 })
 

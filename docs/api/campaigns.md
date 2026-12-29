@@ -1,6 +1,6 @@
 # Campaigns API
 
-Cookie auth only. Campaigns mutate workspace state and require role-based capabilities (`campaigns.write` for create / update / delete) that an API key does not carry — the role is bound to the user identity.
+Accepts both cookie auth (`campaigns.write` capability for mutations) and scoped API keys (`campaigns:read` for listing, `campaigns:write` for create / update / delete). See [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 A campaign is a **scheduled broadcast** — delivered by the same worker as `POST /broadcast`; use `/broadcast` for immediate sends. Unlike `/broadcast`, campaigns accept `newsletter_id` but have no `segment_id` field.
 
@@ -22,7 +22,7 @@ POST /api/v1/projects/{id}/campaigns
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `template_id` | string (UUID) | Yes | The template to send. |
+| `template_id` | string (UUID) | Yes | The `email` template to send (`page` templates return `400`). |
 | `name` | string | Yes | Campaign name for the dashboard list. |
 | `scheduled_at` | string (RFC 3339) | Yes | When to send. Must be in the future. |
 | `subject` | string | No | Overrides the template's stored subject for this campaign only. |
@@ -65,6 +65,7 @@ Returns an array of campaigns ordered by most recent first.
     "id": "uuid",
     "project_id": "uuid",
     "template_id": "uuid",
+    "newsletter_id": null,
     "name": "April Newsletter",
     "subject": "Spring update — what's new",
     "status": "sent",
@@ -97,9 +98,9 @@ Reschedules or replaces a `scheduled` campaign. Same body shape as Create:
 }
 ```
 
-`name`, `template_id` and `scheduled_at` are required (full replacement, not partial update). `scheduled_at` must be RFC 3339. `variables` and `newsletter_id` are optional and replace the previous values — omitting `newsletter_id` reverts the campaign to all active subscribers.
+`name`, `template_id` and `scheduled_at` are required (full replacement, not partial update). `scheduled_at` must be RFC 3339 and in the future (1-minute grace window), and the instance must have a public URL configured. `subject`, `variables` and `newsletter_id` are optional and replace the previous values — omitting `subject` clears any subject override, and omitting `newsletter_id` reverts the campaign to all active subscribers.
 
-Only campaigns in `scheduled` status can be patched — once a campaign moves to `sending`, `sent` or `failed`, it's immutable. Cookie auth only; the role must have `campaigns.write` (owners, admins and developers, not viewers).
+Only campaigns in `scheduled` status can be patched — once a campaign moves to `sending`, `sent` or `failed`, it's immutable. Requires either cookie auth with the `campaigns.write` capability (`owner` or `admin`) or an API key holding the `campaigns:write` scope.
 
 **Response** the updated campaign object.
 
@@ -109,7 +110,7 @@ Only campaigns in `scheduled` status can be patched — once a campaign moves to
 DELETE /api/v1/projects/{id}/campaigns/{campaignId}
 ```
 
-Deletes a campaign. Only campaigns with `scheduled` status can be deleted. Attempting to delete a campaign that is `sending`, `sent`, or `failed` returns `400 Bad Request`.
+Deletes a campaign (`scheduled` is cancelled; `sent` or `failed` removes the historical record). Attempting to delete a campaign while it is `sending` returns `409 Conflict`. Returns `404 Not Found` if the campaign does not belong to this project.
 
 **Response** `204 No Content`
 
@@ -124,4 +125,4 @@ Deletes a campaign. Only campaigns with `scheduled` status can be deleted. Attem
 
 A campaign reaches `sent` when its broadcast finishes draining, even if some recipients failed — those show up in `failed_count`. `failed` is reserved for the broadcast itself failing to start.
 
-The background worker checks for due campaigns every 30 seconds. When a campaign's `scheduled_at` time has passed, it broadcasts the selected template to all active subscribers in the project, with per-subscriber variable replacement.
+The background worker checks for due campaigns every 30 seconds. When a campaign's `scheduled_at` time has passed, it broadcasts the selected template to its target audience (all active subscribers in the project, or the opted-in active subscribers of `newsletter_id`), with per-subscriber variable replacement.

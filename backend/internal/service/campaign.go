@@ -11,6 +11,8 @@ import (
 	"github.com/google/uuid"
 )
 
+var ErrCampaignSending = errors.New("cannot delete a campaign while it is sending")
+
 type CampaignService struct {
 	queries *db.Queries
 }
@@ -50,10 +52,14 @@ func (s *CampaignService) Create(ctx context.Context, projectID, templateID, nam
 		return db.Campaign{}, err
 	}
 
-	if _, err := s.queries.GetTemplateByID(ctx, db.GetTemplateByIDParams{ID: tid, ProjectID: pid}); err != nil {
+	template, err := s.queries.GetTemplateByID(ctx, db.GetTemplateByIDParams{ID: tid, ProjectID: pid})
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return db.Campaign{}, errors.New("template not found in this project")
 		}
+		return db.Campaign{}, err
+	}
+	if err := requireEmailTemplate(template); err != nil {
 		return db.Campaign{}, err
 	}
 	if nlid.Valid {
@@ -101,10 +107,14 @@ func (s *CampaignService) Update(ctx context.Context, campaignID, projectID, tem
 		return db.Campaign{}, err
 	}
 
-	if _, err := s.queries.GetTemplateByID(ctx, db.GetTemplateByIDParams{ID: tid, ProjectID: pid}); err != nil {
+	template, err := s.queries.GetTemplateByID(ctx, db.GetTemplateByIDParams{ID: tid, ProjectID: pid})
+	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return db.Campaign{}, errors.New("template not found in this project")
 		}
+		return db.Campaign{}, err
+	}
+	if err := requireEmailTemplate(template); err != nil {
 		return db.Campaign{}, err
 	}
 	if nlid.Valid {
@@ -116,7 +126,7 @@ func (s *CampaignService) Update(ctx context.Context, campaignID, projectID, tem
 		}
 	}
 
-	return s.queries.UpdateCampaign(ctx, db.UpdateCampaignParams{
+	updated, err := s.queries.UpdateCampaign(ctx, db.UpdateCampaignParams{
 		ID:           cid,
 		ProjectID:    pid,
 		TemplateID:   tid,
@@ -126,6 +136,10 @@ func (s *CampaignService) Update(ctx context.Context, campaignID, projectID, tem
 		Variables:    variables,
 		NewsletterID: nlid,
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.Campaign{}, errors.New("campaign not found or cannot be edited")
+	}
+	return updated, err
 }
 
 func (s *CampaignService) ListByProject(ctx context.Context, projectID string) ([]db.Campaign, error) {
@@ -151,8 +165,9 @@ func (s *CampaignService) ListByProject(ctx context.Context, projectID string) (
 			Status:      r.Status,
 			SentCount:   r.SentCount,
 			FailedCount: r.FailedCount,
-			Variables:   r.Variables,
-			BroadcastID: r.BroadcastID,
+			Variables:    r.Variables,
+			BroadcastID:  r.BroadcastID,
+			NewsletterID: r.NewsletterID,
 		}
 	}
 	return out, nil
@@ -166,6 +181,16 @@ func (s *CampaignService) Delete(ctx context.Context, campaignID, projectID stri
 	pid, err := uuid.Parse(projectID)
 	if err != nil {
 		return errors.New("invalid project id")
+	}
+	campaign, err := s.queries.GetCampaignByID(ctx, db.GetCampaignByIDParams{
+		ID:        cid,
+		ProjectID: pid,
+	})
+	if err != nil {
+		return errors.New("campaign not found")
+	}
+	if campaign.Status == "sending" {
+		return ErrCampaignSending
 	}
 	rows, err := s.queries.DeleteCampaign(ctx, db.DeleteCampaignParams{
 		ID:        cid,

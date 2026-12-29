@@ -10,7 +10,7 @@ const model = defineModel<string>({ default: '' })
 const editor = useEditor({
     content: model.value,
     extensions: [
-        StarterKit,
+        StarterKit.configure({ link: false }),
         Link.configure({ openOnClick: false, HTMLAttributes: { rel: 'noopener noreferrer nofollow' } }),
     ],
     editorProps: {
@@ -39,19 +39,19 @@ function toggleLink() {
         editor.value.chain().focus().unsetLink().run()
         return
     }
-    const url = window.prompt('URL del enlace (https://…)')
+    const url = window.prompt('Link URL (https://...)')
     if (!url) return
     editor.value.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
 }
 
 const tools = [
-    { name: 'bold', icon: Bold, title: 'Negrita', run: () => editor.value?.chain().focus().toggleBold().run() },
-    { name: 'italic', icon: Italic, title: 'Cursiva', run: () => editor.value?.chain().focus().toggleItalic().run() },
-    { name: 'heading', icon: Heading2, title: 'Encabezado', run: () => editor.value?.chain().focus().toggleHeading({ level: 2 }).run(), active: () => editor.value?.isActive('heading', { level: 2 }) },
-    { name: 'bulletList', icon: List, title: 'Lista', run: () => editor.value?.chain().focus().toggleBulletList().run() },
-    { name: 'orderedList', icon: ListOrdered, title: 'Lista numerada', run: () => editor.value?.chain().focus().toggleOrderedList().run() },
-    { name: 'blockquote', icon: Quote, title: 'Cita', run: () => editor.value?.chain().focus().toggleBlockquote().run() },
-    { name: 'link', icon: Link2, title: 'Enlace', run: toggleLink },
+    { name: 'bold', icon: Bold, title: 'Bold', run: () => editor.value?.chain().focus().toggleBold().run() },
+    { name: 'italic', icon: Italic, title: 'Italic', run: () => editor.value?.chain().focus().toggleItalic().run() },
+    { name: 'heading', icon: Heading2, title: 'Heading', run: () => editor.value?.chain().focus().toggleHeading({ level: 2 }).run(), active: () => editor.value?.isActive('heading', { level: 2 }) },
+    { name: 'bulletList', icon: List, title: 'Bullet list', run: () => editor.value?.chain().focus().toggleBulletList().run() },
+    { name: 'orderedList', icon: ListOrdered, title: 'Numbered list', run: () => editor.value?.chain().focus().toggleOrderedList().run() },
+    { name: 'blockquote', icon: Quote, title: 'Blockquote', run: () => editor.value?.chain().focus().toggleBlockquote().run() },
+    { name: 'link', icon: Link2, title: 'Link', run: toggleLink },
 ]
 
 function isActive(t: typeof tools[number]) {

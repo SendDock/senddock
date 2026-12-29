@@ -30,9 +30,12 @@ const tierLabel = computed(() => {
 const mobileNavOpen = ref(false)
 const publicUrl = ref('')
 const idleTimeout = ref('120')
+const allowPrivateDestinations = ref(false)
 const formError = ref('')
 const saving = ref(false)
 const forbidden = ref(false)
+
+const isSelfHosted = computed(() => appStore.deploymentMode !== 'cloud')
 
 const publicUrlWarning = computed(() => {
     const raw = publicUrl.value.trim()
@@ -53,6 +56,7 @@ onMounted(async () => {
     }
     publicUrl.value = current.public_url
     idleTimeout.value = String(current.session_idle_timeout_minutes)
+    allowPrivateDestinations.value = Boolean(current.allow_private_destinations)
 })
 
 async function activateLicense() {
@@ -96,10 +100,18 @@ async function save() {
 
     saving.value = true
     try {
-        await settingsStore.updateSettings({
+        const payload: {
+            public_url: string
+            session_idle_timeout_minutes: number
+            allow_private_destinations?: boolean
+        } = {
             public_url: raw,
             session_idle_timeout_minutes: minutes,
-        })
+        }
+        if (isSelfHosted.value) {
+            payload.allow_private_destinations = allowPrivateDestinations.value
+        }
+        await settingsStore.updateSettings(payload)
         toast.success('Instance settings saved')
     } catch (e) {
         formError.value = e instanceof ApiError ? e.message : 'Could not save instance settings'
@@ -130,8 +142,8 @@ async function save() {
                     ? 'fixed top-[57px] left-0 right-0 bottom-0 z-30 p-4 border-t overflow-y-auto'
                     : 'hidden'
             ]">
-                <RouterLink to="/dashboard" class="hidden md:inline-flex text-sm text-zinc-300 hover:text-white transition mb-6 items-center gap-1">
-                    &larr; Projects
+                <RouterLink :to="appStore.returnPath" class="hidden md:inline-flex text-sm text-zinc-300 hover:text-white transition mb-6 items-center gap-1">
+                    &larr; {{ appStore.returnLabel }}
                 </RouterLink>
 
                 <div class="flex-1"></div>
@@ -173,6 +185,33 @@ async function save() {
                             </div>
 
                             <AppInput v-model="idleTimeout" label="Minutes of inactivity" type="number" />
+                        </section>
+
+                        <section v-if="isSelfHosted" class="bg-zinc-900 border border-zinc-800 rounded-xl p-5 space-y-4">
+                            <div>
+                                <h3 class="text-sm font-semibold text-white">Outbound destinations</h3>
+                                <p class="text-xs text-zinc-400 mt-1">
+                                    By default, webhooks, SMTP servers, and IMAP bounce mailboxes cannot target
+                                    loopback, private network, link-local, or cloud metadata addresses.
+                                </p>
+                            </div>
+
+                            <label class="flex items-start gap-3 cursor-pointer">
+                                <input v-model="allowPrivateDestinations" type="checkbox"
+                                    class="mt-0.5 h-4 w-4 rounded border-zinc-700 bg-zinc-950 text-white focus:ring-0" />
+                                <span class="text-sm text-zinc-200">
+                                    Allow private network destinations (self-hosted only)
+                                    <span class="block text-xs text-zinc-400 mt-0.5">
+                                        Enable this only if you run an internal SMTP relay (such as Mailpit or Postfix),
+                                        local IMAP server, or internal webhook receiver on your private network.
+                                    </span>
+                                </span>
+                            </label>
+
+                            <p v-if="allowPrivateDestinations" class="text-xs text-amber-300">
+                                Warning: allowing private destinations lets any user with project settings or webhook
+                                permissions reach internal services and cloud metadata endpoints from this server.
+                            </p>
                         </section>
 
                         <AppAlert v-if="formError" :message="formError" type="error" />

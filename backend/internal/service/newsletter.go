@@ -2,12 +2,15 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"strings"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/google/uuid"
 )
+
+var ErrNewsletterNotFound = errors.New("newsletter not found")
 
 type NewsletterService struct {
 	queries *db.Queries
@@ -66,12 +69,16 @@ func (s *NewsletterService) Update(ctx context.Context, newsletterID, projectID,
 	if name == "" {
 		return db.Newsletter{}, errors.New("name is required")
 	}
-	return s.queries.UpdateNewsletter(ctx, db.UpdateNewsletterParams{
+	updated, err := s.queries.UpdateNewsletter(ctx, db.UpdateNewsletterParams{
 		ID:          nid,
 		ProjectID:   pid,
 		Name:        name,
 		Description: strings.TrimSpace(description),
 	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return db.Newsletter{}, ErrNewsletterNotFound
+	}
+	return updated, err
 }
 
 func (s *NewsletterService) Delete(ctx context.Context, newsletterID, projectID string) error {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/google/uuid"
@@ -12,11 +13,23 @@ import (
 type ProjectService struct {
 	queries   *db.Queries
 	encSecret string
+	keyring   *Keyring
 	quota     QuotaGate
 }
 
 func NewProjectService(queries *db.Queries, encSecret string) *ProjectService {
 	return &ProjectService{queries: queries, encSecret: encSecret}
+}
+
+func (s *ProjectService) SetKeyring(kr *Keyring) {
+	s.keyring = kr
+}
+
+func (s *ProjectService) encryptSecret(plaintext string) (string, error) {
+	if s.keyring != nil {
+		return s.keyring.Encrypt(plaintext)
+	}
+	return Encrypt(plaintext, s.encSecret)
 }
 
 func (s *ProjectService) SetQuotaGate(g QuotaGate) {
@@ -34,20 +47,20 @@ func (s *ProjectService) Create(ctx context.Context, userID, workspaceID, name, 
 		return db.Project{}, errors.New("invalid workspace id")
 	}
 
-	member, err := s.queries.IsWorkspaceMember(ctx, db.IsWorkspaceMemberParams{
+	member, err := s.queries.GetWorkspaceMember(ctx, db.GetWorkspaceMemberParams{
 		WorkspaceID: wid,
 		UserID:      uid,
 	})
 	if err != nil {
-		return db.Project{}, err
-	}
-	if !member {
 		return db.Project{}, ErrWorkspaceForbidden
+	}
+	if !RoleHasCapability(member.Role, CapProjectSettings) {
+		return db.Project{}, ErrCapabilityForbidden
 	}
 
 	if s.quota != nil {
 		if err := s.quota.AllowProject(ctx, workspaceID); err != nil {
-			return db.Project{}, err
+			return db.Project{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
 		}
 	}
 
@@ -125,6 +138,9 @@ func (s *ProjectService) GetByID(ctx context.Context, projectID, userID string) 
 	})
 }
 
+var ErrSMTPPasswordRequired = errors.New("smtp_password is required")
+var ErrBounceIMAPPasswordRequired = errors.New("password is required to enable IMAP")
+
 func (s *ProjectService) UpdateSMTP(ctx context.Context, projectID, userID, smtpHost string, smtpPort int32, smtpUser, smtpPassword, fromName, fromEmail string, allowInsecureTLS bool) (db.Project, error) {
 	pid, err := uuid.Parse(projectID)
 	if err != nil {
@@ -136,13 +152,20 @@ func (s *ProjectService) UpdateSMTP(ctx context.Context, projectID, userID, smtp
 		return db.Project{}, errors.New("invalid user id")
 	}
 
-	encryptedPass := smtpPassword
+	current, err := s.queries.GetProjectByID(ctx, db.GetProjectByIDParams{ID: pid, UserID: uid})
+	if err != nil {
+		return db.Project{}, errors.New("project not found")
+	}
+
+	encryptedPass := current.SmtpPasswordEncrypted.String
 	if smtpPassword != "" {
-		enc, err := Encrypt(smtpPassword, s.encSecret)
+		enc, err := s.encryptSecret(smtpPassword)
 		if err != nil {
 			return db.Project{}, errors.New("failed to encrypt smtp password")
 		}
 		encryptedPass = enc
+	} else if !current.SmtpPasswordEncrypted.Valid || encryptedPass == "" {
+		return db.Project{}, ErrSMTPPasswordRequired
 	}
 
 	return s.queries.UpdateProjectSMTP(ctx, db.UpdateProjectSMTPParams{
@@ -226,11 +249,13 @@ func (s *ProjectService) UpdateBounceIMAP(ctx context.Context, projectID, userID
 
 	encrypted := current.BounceImapPasswordEncrypted
 	if password != "" {
-		enc, err := Encrypt(password, s.encSecret)
+		enc, err := s.encryptSecret(password)
 		if err != nil {
 			return db.Project{}, err
 		}
 		encrypted = sql.NullString{String: enc, Valid: true}
+	} else if enabled && (!current.BounceImapPasswordEncrypted.Valid || current.BounceImapPasswordEncrypted.String == "") {
+		return db.Project{}, ErrBounceIMAPPasswordRequired
 	}
 
 	hostNS := sql.NullString{}

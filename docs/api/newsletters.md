@@ -1,6 +1,6 @@
 # Newsletters API
 
-Newsletters are named publications inside a project. Subscribers keep a single project-level status, and on top of that hold per-newsletter memberships they can join and leave individually — unsubscribing from one newsletter never touches the others, the project status, or the suppression list. Cookie auth required; mutations need the `subscribers.write` role capability. Part of the free Core.
+Newsletters are named publications inside a project. Subscribers keep a single project-level status, and on top of that hold per-newsletter memberships they can join and leave individually — unsubscribing from one newsletter never touches the others, the project status, or the suppression list. Accepts both cookie auth (mutations need `subscribers.write`) and scoped API keys (`subscribers:read` for reads, `subscribers:write` for mutations). Part of the free Core.
 
 See the [Newsletters guide](/guide/newsletters) for concepts and the unsubscribe behavior.
 
@@ -47,6 +47,8 @@ PATCH /api/v1/projects/{id}/newsletters/{newsletterId}
 ```json
 {"name": "Dev Tips Weekly", "description": "Now every Friday"}
 ```
+
+Returns `200` with the updated newsletter, `400` if `name` is blank, or `404` if the newsletter does not belong to this project.
 
 ## Delete a newsletter
 
@@ -113,7 +115,7 @@ Emails sent this way carry a per-newsletter unsubscribe link (and matching `List
 
 Once sends are attributed to a newsletter, these endpoints accept a `newsletter_id` query parameter:
 
-- `GET /api/v1/projects/{id}/analytics/overview`, `…/analytics/campaigns`, `…/analytics/engagement` — scope metrics to one newsletter ([Analytics API](/api/analytics))
+- `GET /api/v1/projects/{id}/analytics/overview`, `…/analytics/campaigns`, `…/analytics/engagement`, `…/analytics/export` — scope metrics and CSV export to one newsletter ([Analytics API](/api/analytics))
 - `GET /api/v1/projects/{id}/logs` and `…/logs/export.csv` — filter email logs
 - `GET /api/v1/projects/{id}/broadcasts` — filter history (also accepts `status`)
 - `GET /api/v1/projects/{id}/subscribers` — list members of one newsletter (also accepts `status` and `tag`)

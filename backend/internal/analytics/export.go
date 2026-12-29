@@ -4,7 +4,10 @@ import (
 	"encoding/csv"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
@@ -13,12 +16,32 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	rows, err := h.db.QueryContext(r.Context(), campaignSelect+`
-		WHERE b.project_id = $1
-		GROUP BY b.id
-		ORDER BY b.started_at DESC
-		LIMIT 5000
-	`, projectID)
+	q := r.URL.Query()
+	var fromPtr, toPtr *time.Time
+	if q.Get("from") != "" || q.Get("to") != "" || q.Get("range_days") != "" {
+		from, to, _, valid := parseWindow(w, r)
+		if !valid {
+			return
+		}
+		fromPtr = &from
+		toPtr = &to
+	}
+
+	newsletterID := strings.TrimSpace(q.Get("newsletter_id"))
+	if newsletterID != "" {
+		if _, err := uuid.Parse(newsletterID); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid newsletter_id")
+			return
+		}
+	}
+
+	subIDs, _, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
+	}
+
+	query, args := buildCampaignQuery(projectID, fromPtr, toPtr, newsletterID, subIDs, 5000)
+	rows, err := h.db.QueryContext(r.Context(), query, args...)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to export campaigns")
 		return
@@ -42,13 +65,24 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = cw.Write([]string{
-			c.BroadcastID, c.Subject, c.Status, c.StartedAt, c.FinishedAt,
+			c.BroadcastID, csvSafeCell(c.Subject), c.Status, c.StartedAt, c.FinishedAt,
 			strconv.FormatInt(c.TotalRecipients, 10),
 			strconv.FormatInt(c.Sent, 10), strconv.FormatInt(c.Failed, 10), strconv.FormatInt(c.Bounced, 10),
 			strconv.FormatInt(c.Opened, 10), strconv.FormatInt(c.Clicked, 10),
 			pct(c.AcceptancePct), pct(c.BounceRatePct), pct(c.OpenRatePct), pct(c.ClickRatePct), pct(c.ClickToOpenPct),
 		})
 	}
+}
+
+func csvSafeCell(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
 }
 
 func pct(v float64) string {

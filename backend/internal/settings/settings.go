@@ -45,11 +45,17 @@ func normalizePublicURL(raw string) (string, error) {
 type Settings struct {
 	PublicURL                 string
 	SessionIdleTimeoutMinutes int
+	AllowPrivateDestinations  bool
 }
 
 type Cipher interface {
 	Encrypt(plaintext string) (string, error)
 	Decrypt(ciphertext string) (string, error)
+}
+
+type StatusCipher interface {
+	Cipher
+	DecryptWithStatus(ciphertext string) (string, bool, error)
 }
 
 type Provider struct {
@@ -92,15 +98,7 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 	}
 
 	envPublicURL := strings.TrimRight(strings.TrimSpace(opts.EnvPublicURL), "/")
-
-	switch {
-	case opts.EnvWins && envPublicURL != "" && envPublicURL != row.PublicUrl:
-		row, err = p.queries.SetInstancePublicURL(ctx, envPublicURL)
-		if err != nil {
-			return err
-		}
-	case !opts.EnvWins && row.PublicUrl == "" && envPublicURL != "":
-		slog.Warn("DEPRECATION: PUBLIC_URL is now configured from the dashboard under Instance Settings. The value in your environment has been imported and support for it will be removed in v0.9.")
+	if opts.EnvWins && envPublicURL != "" && envPublicURL != row.PublicUrl {
 		row, err = p.queries.SetInstancePublicURL(ctx, envPublicURL)
 		if err != nil {
 			return err
@@ -108,9 +106,7 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 	}
 
 	envLicenseKey := strings.TrimSpace(opts.EnvLicenseKey)
-
-	if row.LicenseKeyEncrypted == "" && envLicenseKey != "" && p.cipher != nil {
-		slog.Warn("DEPRECATION: SENDDOCK_LICENSE_KEY is now configured from the dashboard under Instance Settings. The value in your environment has been imported and support for it will be removed in v0.9.")
+	if opts.EnvWins && envLicenseKey != "" && p.cipher != nil {
 		sealed, err := p.cipher.Encrypt(envLicenseKey)
 		if err != nil {
 			return err
@@ -118,6 +114,18 @@ func (p *Provider) Load(ctx context.Context, opts LoadOptions) error {
 		row, err = p.queries.SetInstanceLicenseKey(ctx, sealed)
 		if err != nil {
 			return err
+		}
+	}
+
+	if row.LicenseKeyEncrypted != "" && p.cipher != nil {
+		if sc, ok := p.cipher.(StatusCipher); ok {
+			if plaintext, needsReencrypt, err := sc.DecryptWithStatus(row.LicenseKeyEncrypted); err == nil && needsReencrypt {
+				if sealed, encErr := p.cipher.Encrypt(plaintext); encErr == nil {
+					if updated, saveErr := p.queries.SetInstanceLicenseKey(ctx, sealed); saveErr == nil {
+						row = updated
+					}
+				}
+			}
 		}
 	}
 
@@ -141,6 +149,7 @@ func (p *Provider) store(row db.InstanceSetting) {
 	p.cached = Settings{
 		PublicURL:                 row.PublicUrl,
 		SessionIdleTimeoutMinutes: int(row.SessionIdleTimeoutMinutes),
+		AllowPrivateDestinations:  row.AllowPrivateDestinations,
 	}
 	p.licenseKey = key
 }
@@ -208,6 +217,10 @@ func (p *Provider) SessionIdleTimeoutMinutes() int {
 	return p.Current().SessionIdleTimeoutMinutes
 }
 
+func (p *Provider) AllowPrivateDestinations() bool {
+	return p.Current().AllowPrivateDestinations
+}
+
 func (p *Provider) Update(ctx context.Context, next Settings) (Settings, error) {
 	if next.SessionIdleTimeoutMinutes < MinSessionIdleTimeoutMinutes || next.SessionIdleTimeoutMinutes > MaxSessionIdleTimeoutMinutes {
 		return Settings{}, ErrInvalidIdleTimeout
@@ -221,6 +234,7 @@ func (p *Provider) Update(ctx context.Context, next Settings) (Settings, error) 
 	row, err := p.queries.UpdateInstanceSettings(ctx, db.UpdateInstanceSettingsParams{
 		PublicUrl:                 publicURL,
 		SessionIdleTimeoutMinutes: int32(next.SessionIdleTimeoutMinutes),
+		AllowPrivateDestinations:  next.AllowPrivateDestinations,
 	})
 	if err != nil {
 		return Settings{}, err

@@ -8,7 +8,7 @@ On a self-hosted deploy, the things that used to live in your `.env` — the pub
 This screen is for self-hosted instances. On the managed cloud (`CLOUD=true`) these values are owned by the environment and this screen is hidden — we manage them for you.
 :::
 
-Open it at **dashboard → Instance** (visible to the instance owner).
+Open it from the sidebar's **Instance** link (editable by any user who owns at least one workspace; non-owners receive `403`).
 
 ## Public URL
 
@@ -28,18 +28,18 @@ If the public URL is `localhost`, `127.0.0.1` or `0.0.0.0`, broadcasts to your w
 
 Signs users out after a stretch of inactivity. Enter any whole number of **minutes between 5 and 1440** (24 hours); the default is 120. Lower it on shared or high-sensitivity instances; raise it if constant re-logins get in the way.
 
+## Outbound destinations
+
+By default, SendDock blocks webhooks, SMTP servers, and IMAP bounce mailboxes that resolve to loopback, RFC 1918 private networks, link-local, ULA, multicast, or cloud metadata addresses — both when saving configuration and when dialing.
+
+If your self-hosted installation talks to an internal SMTP relay (such as Mailpit or an internal Postfix host), an internal IMAP server, or a private-network webhook receiver, enable **Allow private network destinations**. Every toggle is recorded in the audit log (`instance.private_destinations.toggled`). This setting is disabled and cannot be turned on in Cloud mode (`CLOUD=true`).
+
 ## Pro license
 
-If you bought Pro or Team, paste the license key you received by email into the **License** section and activate it. SendDock validates it, stores it **encrypted** in the database, and unlocks the paid features **immediately** — the license check re-runs right away, so the new tier takes effect without a container restart. The current plan (Free / Pro / Team) is shown once it's active.
+If you bought Pro or Team, paste the license key you received by email into the **License** section and activate it. SendDock validates it, stores it **encrypted** in the database, and unlocks the paid features **immediately** — the license check re-runs right away, so the new tier takes effect without a container restart. The current tier badge (**Community (free)**, **Pro**, or **Team**) is always shown in the card and updates immediately after activation.
 
 See [Plans and licensing](/self-hosting/configuration#plans-and-licensing) for what each tier unlocks.
 
 ## Migrating from environment variables
 
-Earlier versions read `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` from the environment. On a self-hosted instance those are now **deprecated**:
-
-- If a value is still present in your `.env` and the database has none yet, SendDock **imports it once** on boot and logs a deprecation notice.
-- From then on, the dashboard value is authoritative — editing the `.env` no longer changes anything.
-- Support for both env vars will be **removed in v0.9**. Move them into this screen at your convenience.
-
-You'll see the notice on stdout, e.g. `DEPRECATION: PUBLIC_URL is now configured from the dashboard under Instance Settings…`.
+Earlier versions (v0.7 and v0.8) read `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` from the environment on self-hosted instances. As of v0.9, those self-hosted environment fallbacks have been removed — both values are configured exclusively from this screen and stored in PostgreSQL.

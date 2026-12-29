@@ -40,9 +40,8 @@ func (h *SegmentHandler) verifyProjectAccess(r *http.Request) (string, string, e
 }
 
 func (h *SegmentHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSegmentsRead)
+	if !ok {
 		return
 	}
 	segments, err := h.segmentService.List(r.Context(), projectID)
@@ -55,7 +54,7 @@ func (h *SegmentHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SegmentHandler) Create(w http.ResponseWriter, r *http.Request) {
-	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
+	projectID, userID, ok := requireCapWithScope(w, r, h.projectService, service.CapSubscribersWrite, service.ScopeSegmentsWrite)
 	if !ok {
 		return
 	}
@@ -78,7 +77,7 @@ func (h *SegmentHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SegmentHandler) Update(w http.ResponseWriter, r *http.Request) {
-	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
+	projectID, userID, ok := requireCapWithScope(w, r, h.projectService, service.CapSubscribersWrite, service.ScopeSegmentsWrite)
 	if !ok {
 		return
 	}
@@ -101,7 +100,7 @@ func (h *SegmentHandler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SegmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
+	projectID, userID, ok := requireCapWithScope(w, r, h.projectService, service.CapSubscribersWrite, service.ScopeSegmentsWrite)
 	if !ok {
 		return
 	}
@@ -117,9 +116,8 @@ func (h *SegmentHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SegmentHandler) Preview(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSegmentsRead, service.ScopeSegmentsWrite)
+	if !ok {
 		return
 	}
 	var req previewRequest

@@ -7,6 +7,80 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Releases are also published on [GitHub](https://github.com/SendDock/senddock/releases) and the `ghcr.io/senddock/senddock` image carries the matching tag.
 
+## [0.9.0] — 2026-12-27
+
+### Added
+
+- **Password reset flow with single-use email tokens and login UI.** Added `password_reset_tokens` migration (SHA-256 hashed, 30-minute TTL, single-use), `GET /api/v1/auth/password-reset/status`, `POST /api/v1/auth/forgot-password` (rate-limited, zero account enumeration), and `POST /api/v1/auth/reset-password` (validates password rules and revokes all active refresh tokens). Supports optional `SYSTEM_SMTP_*` on self-hosted instances (falling back cleanly to `senddock-cli admin reset-password` instructions in `/forgot-password` when unconfigured) and pluggable `SetPasswordResetMailer` for Cloud. Added `/forgot-password` and `/reset-password` views linked from `/login`.
+
+- **Server-side operations CLI `senddock-cli` bundled in the Docker image ([#76](https://github.com/SendDock/senddock/issues/76)).** Added `backend/cmd/senddock-cli` (installed at `/usr/local/bin/senddock-cli` in the image) with `admin create`, `admin reset-password`, `admin list`, `secrets rotate` (eager re-encryption for `#98`), `license activate`/`status`, `migrate up|down|status`, `health`, and `version`, supporting stdin password input, `--json`, and standard exit codes (`0`/`1`/`2`). Documented in [CLI (`senddock-cli`)](docs/self-hosting/cli.md).
+
+- **Database least privilege with split migration and runtime roles ([#101](https://github.com/SendDock/senddock/issues/101)).** `entrypoint.sh` now honors an optional `MIGRATIONS_DATABASE_URL` for `goose` migrations (unsetting it before starting the runtime server) and falls back to `DATABASE_URL` when unset, so existing single-role setups keep working without changes. Bundled production Compose files (`docker-compose.image.yml` and `docker-compose.prod.yml`) now initialize a non-superuser DML-only `senddock_app` role via `scripts/postgres/01-init-roles.sh` and require `POSTGRES_PASSWORD`. Added copy-paste external Postgres role SQL under [Configuration → Database roles](docs/self-hosting/configuration.md#database-roles).
+
+- **Scoped API keys with least-privilege permissions and dashboard presets ([#96](https://github.com/SendDock/senddock/issues/96)).** Added `api_keys.scopes` (`TEXT[]`, backfilling existing keys with `send`, `broadcast`, `subscribers:write`, and `stats:read`), unified scope enforcement inside `requireCap` / `requireReadScope`, opened project endpoints (subscribers, tags, `GET /fields`, newsletters, segments, templates, webhooks, campaigns, suppressions) to API keys holding the matching scope, added `PATCH /api/v1/projects/{id}/keys/{keyId}` with `api_key.scopes_updated` audit logging, and added scope presets (**Sending only**, **Newsletter signup**, **Read-only**, **Full access**) and scope badges to **Project → Settings → API Keys**.
+
+- **Separate signing and encryption secrets with versioned ciphertext and key rotation ([#98](https://github.com/SendDock/senddock/issues/98)).** Added `ENCRYPTION_KEY` and comma-separated `ENCRYPTION_KEYS` (newest first) for encrypting stored SMTP passwords, IMAP bounce passwords, and license keys at rest in versioned `v1:<key_id>:<ciphertext>` format, with `JWT_SECRET` fallback and startup warning for zero-downtime upgrades. Old and legacy ciphertexts are lazily re-encrypted on read; booting with misconfigured keys fails loudly against a sample row check. Added `JWT_SECRET_PREVIOUS` for a dual-key grace window on unsubscribe and click-tracking link verification, plus a [Rotating Secrets](docs/self-hosting/rotating-secrets.md) runbook.
+
+- **Cross-project and cross-workspace isolation test suite and Team role capability matrix ([#100](https://github.com/SendDock/senddock/issues/100)).** Added an integration test harness (`pkg/app/isolation_test.go`) backed by PostgreSQL in CI with a two-workspace, four-project, four-role fixture that exercises every project- and workspace-scoped route derived directly from the router, plus public token endpoints and API key boundaries. Running the suite also closed three boundary gaps: `PUT /api/v1/projects/{id}` now enforces `project.settings` capability, `GET /api/v1/workspaces/{id}/projects` rejects non-members with `403`, and API-key requests whose URL `{id}` does not match the key's project now fail with `403`.
+
+- **SSRF protection for outbound webhooks, SMTP, and IMAP destinations ([#97](https://github.com/SendDock/senddock/issues/97)).** Shared destination validation (`internal/netguard`) now rejects loopback, RFC 1918 private, link-local, ULA, multicast, unspecified, and cloud metadata IP ranges (including IPv4-mapped IPv6) at both save time (`400`) and connection/dial time with IP pinning against DNS rebinding. Webhook URLs also reject embedded credentials, restrict ports to `WEBHOOK_ALLOWED_PORTS` (default `80,443`), and re-validate redirects. Self-hosted owners can opt in to private-network targets via an audited **Allow private network destinations** toggle under **Instance** (disabled in Cloud mode).
+
+- **Supply-chain scanning and security disclosure policy ([#99](https://github.com/SendDock/senddock/issues/99)).** Added `SECURITY.md`, RFC 9116 `/.well-known/security.txt` (served by the binary and the docs site), weekly Dependabot checks across Go modules, npm, Docker and GitHub Actions, `govulncheck` in CI, and Trivy container image scanning for `HIGH` and `CRITICAL` vulnerabilities.
+
+- **Segment filtering across all Core Analytics tabs and filtered CSV export.** Extended `segment_id` filtering across `/analytics/campaigns`, `/analytics/audience`, `/analytics/engagement`, and `/analytics/export`, and updated Analytics CSV exports to honor `from`, `to`, `range_days`, `newsletter_id`, and `segment_id`.
+
+- **Subscriber name editing, batch bounce webhooks, and template library toggle.** `PATCH /api/v1/projects/{id}/subscribers/{subscriberId}` (and the dashboard edit modal) now supports updating `name` alongside `status`, `tags`, and `fields`. `POST /webhooks/bounces/{projectId}` now accepts both single JSON objects and JSON arrays. Setting `TEMPLATE_LIBRARY_URL` explicitly to `""`, `off`, `disabled`, or `false` disables the starter template library and hides the **★ Browse library** button.
+
+- **Branded 404 view and contextual back navigation.** Added a 404 Not Found view for unmatched SPA routes instead of rendering a blank screen, and updated **Account**, **Billing**, and **Instance** back links to return to the previously visited project or workspace.
+
+- **Python SDK documentation and updated docs theme.** Added [Python SDK](docs/api/sdk-python.md) reference docs (`SendDock/senddock-python`) and updated the VitePress docs palette to match SendDock's emerald and dark zinc theme.
+
+### Security
+
+- **Hardened input validation, page `<style>` sanitization, CSV formula escaping, and setup serialization.**
+  - `richtext.SanitizePage` now strips unsafe `<style>` tag attributes and dangerous CSS directives (`javascript:`, `vbscript:`, `expression(`, `@import`, `behavior:`, `-moz-binding:`).
+  - CSV exports (`/logs/export.csv` and `/analytics/export`) now escape formula-injection prefixes (`=`, `+`, `-`, `@`, tab, CR).
+  - `POST /api/v1/setup` is serialized with a mutex to prevent concurrent dual-admin creation races.
+  - Tightened input validation and HTTP status codes (`400`/`404` instead of `500` or misleading `409`) across workspaces, projects, templates, API keys, subscribers, `/send`, `/send/batch`, `/waitlist`, SMTP/IMAP ports (`1–65535`), and campaigns.
+
+### Removed
+
+- **Deprecated v0.8.0 environment fallbacks.** Removed `DEPLOYMENT_MODE` (use `CLOUD=true` instead) and removed the one-time self-hosted environment import for `PUBLIC_URL` and `SENDDOCK_LICENSE_KEY` (both are managed under **Instance** in the dashboard on self-hosted deployments; Cloud mode `CLOUD=true` continues to read them from the environment).
+
+### Fixed
+
+- **The Dokploy page said the template was still waiting for review.** [PR #821](https://github.com/Dokploy/templates/pull/821) merged on 2026-07-07 and the template has been installable from the panel since, but the option kept presenting Docker Compose as the only way in and told readers to wait for it. The page now leads with the template, says what Dokploy sets up, and keeps the Compose path for anyone who wants to edit the stack by hand. [Dokploy/templates#1314](https://github.com/Dokploy/templates/pull/1314) also moved the blueprint to `ghcr.io/senddock/senddock` with a pinned release tag per Dokploy's template policy.
+
+- **Documented Mailpit setup now works, and a command that never existed is gone.** The SMTP guide told you to run Mailpit with no authentication; Mailpit does not advertise `AUTH` unless started with the right flags, so every send against it failed with `smtp auth failed` after following our own instructions. The recipe now includes the two flags it needs, and says plainly that SendDock still wants a username and password. The source-build page also pointed at `make mail`, a target no Makefile in this repository defines.
+
+- **Workspace actions are readable in the audit log.** Creating or renaming a workspace, and adding, promoting or removing a member, were recorded with no project attached — and the audit log is filtered by project, so every one of them was written and then shown nowhere. They are recorded against the workspace now, and **Workspace audit log** in the workspace menu lists them with the same action and date filters the project log has. A workspace with no projects can finally answer who changed it.
+
+- **Emails now carry the plain-text part they always claimed to.** The message was HTML-only: `Content-Type: text/html` with no alternative, and the template's `text_body` was never read anywhere in the send path. The docs said the opposite in two places — the guide promised each email ships both parts, and the API said a template saved without a `text_body` gets one derived from its HTML — while in practice the browser generated the text and the server discarded it. A message is now `multipart/alternative` with a `text/plain` part first, so a client that cannot render HTML shows readable text instead of nothing, and text-only readers get the unsubscribe link too. The template service derives the text from the HTML when a template is saved without one, which also covers templates created through the API and installed from the library.
+
+- **Page templates can no longer be sent as email.** Only the dashboard picker filtered out `type: "page"` templates; the API paths (`/send`, `/send/batch`, `/broadcast` and campaign creation/update) accepted any template ID in the project and would mail a hosted unsubscribe page to recipients. Every send and campaign path now requires an `email` template and returns `400` otherwise.
+
+- **In-session SMTP 5xx rejections during `MAIL FROM` and `DATA` are now classified as bounces.** Only `RCPT TO` checked for a `5xx` reply, so a permanent rejection after the message body (`554` on `DATA` close) or on the envelope sender was recorded as `failed`, skipped the suppression list, and caused broadcast workers to retry a permanent failure up to five attempts. Any `5xx` during `MAIL FROM`, `RCPT TO` or `DATA` now marks the log `bounced`, suppresses the recipient and stops broadcast retries.
+
+- **The IMAP bounce poller no longer marks non-bounce messages as read or misses `552`/`555` DSN lines.** Every unread message in the configured folder was marked `\Seen` even when no bounce recipient was found, and fallback line matching only looked for `521`, `550`, `551`, `553` and `554`. Only messages that yield a bounce recipient are marked `\Seen` now, and the fallback line matcher covers any `5xx` status code.
+
+- **Campaigns whose broadcast finishes before the campaign row is linked no longer stay stuck in `sending`.** A small broadcast could finish all of its jobs before the campaign worker wrote `broadcast_id` onto the campaign row, so the broadcast completion check updated zero rows and left the campaign in `sending` forever. The worker now re-runs the completion check immediately after linking the broadcast, and startup recovery reconciles any `sending` campaign whose broadcast is already `completed`.
+
+- **Bulk subscriber imports and bulk unsubscribes now match single-subscriber behavior.** Importing subscribers from CSV inserted the rows without firing `subscriber.created`, and unsubscribing selected subscribers in bulk updated `subscribers.status` without adding their addresses to the project suppression list or firing `subscriber.unsubscribed` — so a direct `/send` or `/send/batch` to a bulk-unsubscribed address still went out. Bulk imports now dispatch `subscriber.created` for each imported row, and bulk unsubscribes record the suppression entry and dispatch `subscriber.unsubscribed` for every updated subscriber.
+
+- **`subscriber.newsletter_unsubscribed` can now be selected in the dashboard webhook picker.** The backend allowed and dispatched the event, and the event-filter dropdown listed it, but the creation and edit modal omitted it from the checkbox list so subscribing to it from the UI required leaving every event unchecked.
+
+- **Styles applied from the visual editor panel now stay on the element when it is moved.** GrapesJS defaulted `avoidInlineStyle` to `true`, which stored panel edits as selector rules that could stop matching after dragging an element to a new parent. Panel edits are written as inline styles now.
+
+- **API and operational consistency fixes across Core, Compose, UI, and Pro.**
+  - Blocking deletion of `sending` campaigns (`409 Conflict` and hidden delete button in the UI).
+  - Preserving the stored encrypted `smtp_password` on subsequent `PUT /projects/{id}/smtp` updates, returning the full config object from `PUT /projects/{id}/bounce-imap`, and returning `newsletter_id` from `GET /projects/{id}/campaigns`.
+  - Substituting `{{custom.*}}` on subscriber-ID sends (`POST /send` with `subscriber_id`) and subscriber variables (`{{name}}`, `{{email}}`, `{{subscriber_id}}`) consistently in `subject` across template send paths.
+  - Including `"status": "unsubscribed"` in public-link `subscriber.unsubscribed` webhook payloads, returning the actual `active_count` on `PATCH /newsletters/{id}`, populating `joined_at` on `POST /workspaces/{id}/members`, recording `source` in `suppression.add` audit metadata, and validating `PATCH /subscribers/{id}` inputs before any database write.
+  - Requiring both `SENDDOCK_WATCHTOWER_URL` and `SENDDOCK_WATCHTOWER_TOKEN` for Watchtower configuration and treating `401` pings as unhealthy.
+  - Listing all 31 project audit actions in the Audit Log filter dropdown, showing the active Pro/Team/Cloud plan badge on `/account` and in the user sidebar panel, adding `← Dashboard` navigation to Workspace Audit Log, resetting rejected role dropdowns in Workspace Members, localizing RichTextEditor toolbar labels to English, aligning Team plan upsell copy, and eliminating horizontal overflow on mobile viewports in Analytics and Templates.
+  - Passing optional `.env` overrides (`RATE_LIMIT_PER_MINUTE`, `WEBHOOK_ALLOWED_PORTS`, `FRONTEND_DIST_PATH`, `DISPOSABLE_DOMAINS_FILE`) and adding container `HEALTHCHECK` in `Dockerfile`, `docker-compose.image.yml`, and `docker-compose.prod.yml` (removing the obsolete `migrate` service).
+  - Official Pro image (`senddock-pro`) parity and hardening: structured JSON `slog` logging to `stdout`, migration retry loop in `entrypoint.sh`, partial `PATCH /projects/{id}/reports/{reportId}` updates that preserve omitted `name`/`config` fields, `owner`/`admin` role enforcement on saved-report writes (`POST`/`PATCH`/`DELETE`), and inclusive date-only `to` (`YYYY-MM-DD`) bounds in Reports and Deliverability.
+
 ## [0.8.3] — 2026-09-27
 
 ### Removed
@@ -259,7 +333,7 @@ Hotfix on top of [0.6.4](#064--2026-05-08). No new features, no DB migrations �
 - **Per-recipient broadcast queue with retries (#41).** Broadcasts and scheduled campaigns no longer run in a single goroutine that loses everything on restart. Each recipient is enqueued as a row in a new `broadcast_jobs` table; five worker goroutines drain it concurrently using `SELECT … FOR UPDATE SKIP LOCKED`. Transient SMTP errors (4xx, network, DNS) reschedule the job with exponential backoff (30s, 2m, 8m, 30m, 1h), capping at five attempts before the recipient is marked `failed`. SMTP 5xx bounces are not retried — they are tagged `bounced` and the recipient is added to the suppression list. A backend restart mid-broadcast resets jobs that were in `sending` to `retry` so sending resumes from where it left off, with no recipient sent to twice and none silently dropped. _Ownership of a claimed job was not part of that reset until [0.8.3](#083--2026-09-27): a restart also re-queued jobs another instance was still delivering, and those recipients received the same email twice._
 - **Live progress for newsletters and broadcasts.** The Newsletters list shows `sent_count` / `failed_count` updating every five seconds while a campaign is in `sending`, instead of jumping from `0/0` to the final number at the end. Same goes for the Broadcasts tab progress bars.
 - **"Broadcasts in flight" panel on Pro Analytics (#41).** When at least one broadcast is actively sending, a card appears at the top of the Analytics dashboard with a live progress bar per broadcast, elapsed time, and per-status counters. Polls every five seconds and disappears as soon as the queue drains.
-- **Email Logs filters and CSV export (#44).** Status filter is now a row of clickable chips (Sent / Failed / Bounced / Suppressed) with status-tinted highlight. Added a Template dropdown to filter logs to a single template's sends. New `GET /api/v1/projects/{id}/logs/export.csv` endpoint and **Export CSV** button (top right of Logs) downloads every row matching the active filters — no `limit`/`offset`. Columns: id, recipient, subject, status, error, sent_at, opened_at, clicked_at, template_id, subscriber_id.
+- **Email Logs filters and CSV export (#44).** Status filter is now a row of clickable chips (Sent / Failed / Bounced / Suppressed) with status-tinted highlight. Added a Template dropdown to filter logs to a single template's sends. New `GET /api/v1/projects/{id}/logs/export.csv` endpoint and **Export CSV** button (top right of Logs) downloads every row matching the active filters — no `limit`/`offset`. Columns: id, to_email, subject, status, error, sent_at, opened_at, clicked_at, template_id, subscriber_id.
 - **Dark color-scheme on native date pickers.** All `<input type="date">` widgets across the app now render their popup in dark mode in Chromium and Firefox, matching the rest of the UI.
 
 ### Fixed
@@ -392,7 +466,19 @@ Earlier work and the foundation for the open-core release. See git history for t
 - Open-tracking pixel and unsubscribe links.
 - Initial dashboard, project switcher, settings UI.
 
-[Unreleased]: https://github.com/SendDock/senddock/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/SendDock/senddock/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/SendDock/senddock/compare/v0.8.3...v0.9.0
+[0.8.3]: https://github.com/SendDock/senddock/compare/v0.8.2...v0.8.3
+[0.8.2]: https://github.com/SendDock/senddock/compare/v0.8.1...v0.8.2
+[0.8.1]: https://github.com/SendDock/senddock/compare/v0.8.0...v0.8.1
+[0.8.0]: https://github.com/SendDock/senddock/compare/v0.7.0...v0.8.0
+[0.7.0]: https://github.com/SendDock/senddock/compare/v0.6.8...v0.7.0
+[0.6.8]: https://github.com/SendDock/senddock/compare/v0.6.7...v0.6.8
+[0.6.7]: https://github.com/SendDock/senddock/compare/v0.6.5.1...v0.6.7
+[0.6.5.1]: https://github.com/SendDock/senddock/compare/v0.6.5...v0.6.5.1
+[0.6.5]: https://github.com/SendDock/senddock/compare/v0.6.4.1...v0.6.5
+[0.6.4.1]: https://github.com/SendDock/senddock/compare/v0.6.4...v0.6.4.1
+[0.6.4]: https://github.com/SendDock/senddock/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/SendDock/senddock/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/SendDock/senddock/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/SendDock/senddock/compare/v0.6.0...v0.6.1

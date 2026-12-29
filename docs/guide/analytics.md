@@ -12,10 +12,10 @@ The dashboard is split into five tabs. The first four are open; the last is Pro.
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | Headline KPIs (sent, failed, opened, clicked, open rate, click rate, acceptance rate, spam rate), each with a trend pill vs the previous period; an opens-and-clicks time series; a send-status donut; and a *Broadcasts in flight* panel that appears live while a large send is running. |
-| **Campaigns** | A per-broadcast breakdown. Every broadcast you run — from the UI or via `/broadcast` — shows up here as one row (a scheduled [campaign](/guide/campaigns) is just a broadcast sent later, by the same worker), with sent / opened / clicked and rates. |
+| **Overview** | Seven headline KPI tiles (`Sent`, `Acceptance`, `Bounce rate`, `Spam rate`, `Open rate`, `Click rate`, and `Active subs` — all except `Active subs` carry a trend pill vs the previous period); an opens-and-clicks time series; a send-status donut; and a **Sending now** panel that appears live while a broadcast is running. |
+| **Campaigns** | A per-broadcast breakdown. Every broadcast you run — from the UI or via `/broadcast` — shows up here as one row (a scheduled [campaign](/guide/campaigns) is just a broadcast sent later, by the same worker), showing `Recipients` and `Acceptance`, `Bounce`, `Open`, and `Click` rates (click a row for click-to-open and top links; raw counts are available in the API and CSV export). |
 | **Audience** | Subscriber growth over the window — sign-ups and unsubscribes over time, drawn from each subscriber's `created_at` / `unsubscribed_at`. |
-| **Engagement** | A Sent → Opened → Clicked funnel, an opens/clicks series you can toggle between, a device and mail-client breakdown read from the click user-agent, and a weekday × hour **heatmap** of when your audience actually clicks. |
+| **Engagement** | A Sent → Opened → Clicked funnel, an **Opens & clicks over time** line chart, a device and mail-client breakdown (switchable between donut and bar charts) read from the click user-agent, and a weekday × hour **heatmap** of when your audience actually clicks. |
 | **Deliverability** <Badge type="warning" text="Pro" /> | Domain health (SPF/DKIM/DMARC) and a per-provider breakdown with acceptance, bounce, open, click and spam rates. See [Deliverability](/guide/deliverability). |
 
 The Overview tab's **acceptance rate** and **spam rate** are worth defining up front: acceptance rate = sends your SMTP relay accepted ÷ every send attempt; spam rate = spam complaints ÷ delivered. "Delivered" is not a separate log status — it means the log rows that settle in `sent` (accepted by the relay, and not later marked `bounced`). The send-status donut buckets by email-log status, with `bounced` and `failed` shown as separate slices.
@@ -41,13 +41,12 @@ A toolbar at the top lets you pick the window, and it applies to every tab:
 | 30d | Last 30 days, daily buckets (default) |
 | 90d | Last 90 days, daily buckets |
 | 1y | Last 365 days, weekly buckets |
-| Custom | Any pair of dates you choose |
 
-Picking **Custom** opens a small popover with `From` / `To` date inputs. The bucket granularity is decided server-side from the range length — a 60-day custom window gives daily buckets, a 200-day window gives weekly — so you never have to think about it.
+Inline `From` and `To` date inputs sit right next to the presets for picking any custom range. The bucket granularity is decided server-side from the range length — a 60-day custom window gives daily buckets, a 200-day window gives weekly — so you never have to think about it.
 
 ## Segment filter
 
-If the project has any [segments](/guide/segments), a dropdown next to the date presets scopes the whole dashboard to one of them. Pick a segment and every metric recomputes over just the subscribers that match it; switch back to *All subscribers* to see the project as a whole. The only panel that ignores the filter is *Broadcasts in flight*, since it tracks send queues rather than per-subscriber engagement.
+If the project has any [segments](/guide/segments), a dropdown next to the date presets scopes the Core Analytics tabs (Overview, Campaigns, Audience, Engagement, and CSV export) to one of them. Pick a segment and every metric recomputes over just the subscribers that match it; switch back to *All subscribers* to see the project as a whole. The **Sending now** panel (live send queues) and the Pro Deliverability tab remain project-wide.
 
 ## Newsletter scope
 
@@ -55,13 +54,13 @@ Projects with [newsletters](/guide/newsletters) get a second dropdown: **All pro
 
 ## Trends
 
-On the Overview tab, each KPI's pill compares the current window to a same-length window immediately before it. With the **30d** preset that reads "vs previous 30d"; with **Custom** it collapses to "vs previous period".
+On the Overview tab, each rate/volume tile's pill compares the current window to the same-length window immediately before it (`Active subs` is a snapshot count with no trend pill).
 
-Direction (▲/▼) and colour follow whether the change is good or bad for that metric:
+Direction (`↑` / `↓` / `·`) and colour follow whether the change is good or bad for that metric:
 
-- Sent / Opened / Clicked / Open rate / Click rate / Acceptance — up is good (emerald), down is bad (red).
-- Failed / Spam rate — up is bad (red), down is good (emerald).
-- A change under ±0.5% renders as flat (zinc).
+- `Sent`, `Acceptance`, `Open rate`, `Click rate` — up is good (emerald), down is bad (red).
+- `Bounce rate`, `Spam rate` — up is bad (red), down is good (emerald).
+- Zero change (`0.0%`) renders as flat (`·`, zinc).
 
 ## Reading the numbers
 
@@ -75,7 +74,7 @@ If you don't see numbers you expect:
 
 ## Exporting
 
-The **Campaigns** tab has an **Export CSV** button that downloads the per-campaign breakdown for the current date range — handy for a spreadsheet or a report. It respects the window and segment filter you have selected.
+The **Campaigns** tab has an **Export CSV** button that downloads the per-campaign breakdown matching the active date range, segment, and newsletter scope (up to 5,000 broadcasts) — handy for a spreadsheet or a report.
 
 ## API
 

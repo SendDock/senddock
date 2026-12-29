@@ -25,7 +25,7 @@ That is the point of verification: without it, anyone able to sit between your i
 
 The fix is almost always on the mail server: renew the certificate. Self-hosted relays (Poste.io, Mailcow, Mail-in-a-Box) usually renew through Let's Encrypt automatically, but the renewal can silently stop working if DNS or the ACME challenge broke.
 
-If the relay is one you control and you cannot renew the certificate right now, **Project → SMTP → Allow insecure TLS** keeps sending without verifying it. The setting is per project, so the exception stays scoped to the relay that needs it instead of weakening every project on the instance. Use it as a stopgap, not as a configuration: while it is on, an on-path attacker can read your SMTP credentials and mail. SendDock flags it in the SMTP form so it does not go unnoticed.
+If the relay is one you control and you cannot renew the certificate right now, **Project → SMTP Settings → Allow insecure TLS** keeps sending without verifying it. The setting is per project, so the exception stays scoped to the relay that needs it instead of weakening every project on the instance. Use it as a stopgap, not as a configuration: while it is on, an on-path attacker can read your SMTP credentials and mail.
 
 ## Testing
 
@@ -53,7 +53,7 @@ Replace `your-smtp-host.com` with your actual server (`smtp.gmail.com`, `mail.yo
 
 A port marked **`BLOCKED`** can mean:
 1. Your ISP filters outbound traffic on that port (most common cause on residential connections — see next section)
-2. The SMTP server isn't listening on that port (if you control the server, you can add a listener — see [Self-hosted mail server](#self-hosted-mail-server-opening-extra-ports))
+2. The SMTP server isn't listening on that port (if you control the server, you can add a listener — see [Self-hosted mail server](#self-hosted-mail-server-—-opening-extra-ports))
 3. A firewall on the SMTP server's side drops connections from your IP
 
 To go deeper and verify the port actually serves SMTP (not just accepts TCP), open a manual session — a healthy SMTP listener replies with a `220` banner within ~1s:
@@ -78,14 +78,27 @@ If the diagnostic shows everything BLOCKED (or only `25` open with no banner), t
 
 4. **Cloud SMTP relay.** Keep SendDock at home but spin up a tiny VPS ($4/mo on Hetzner) running Postfix in relay mode. SendDock → relay over a non-blocked port → relay forwards to your real provider on 587. Adds complexity but keeps email infra self-hosted.
 
-5. **Local development only — use [Mailpit](https://mailpit.axllent.org/)** as a fake SMTP catcher. Accepts any auth on `localhost:1025`, shows captured emails in a web UI. Useful for the demo case but obviously doesn't deliver to real recipients:
+5. **Local development only — use [Mailpit](https://mailpit.axllent.org/)** as a fake SMTP catcher. It captures everything you send and shows it in a web UI, without delivering to real recipients:
    ```bash
    sudo docker run -d --name mailpit \
      --network senddock_default \
      -p 8025:8025 \
-     axllent/mailpit
+     axllent/mailpit \
+     --smtp-auth-accept-any --smtp-auth-allow-insecure
    ```
-   Then in SMTP Settings: Host `mailpit`, Port `1025`, no auth. Inspect captured mail at `http://your-host:8025`.
+   Then in SMTP Settings: Host `mailpit`, Port `1025`, and any username and password — those two flags make Mailpit accept whatever you type. Inspect captured mail at `http://your-host:8025`.
+
+   ::: warning Both flags, and credentials you make up
+   Started without those flags, Mailpit does not advertise `AUTH` and answers the command with `502 Command not implemented`, so every send fails with `smtp auth failed`. And SendDock requires a username and password before it sends at all, so leaving them empty stops at "smtp not configured" instead. Fill in both with anything.
+
+   Because Mailpit runs on a private Docker network, you also need **Allow private network destinations** enabled under [Instance settings](/guide/instance-settings#outbound-destinations) on self-hosted instances — private and loopback SMTP hosts are blocked by default to prevent SSRF.
+   :::
+
+## Destination validation (SSRF protection)
+
+SendDock resolves and validates your SMTP host when you save SMTP settings and again when opening each TCP connection, pinning the validated IP so DNS rebinding cannot redirect outbound mail to an internal address. Hosts resolving to loopback, RFC 1918 private networks, link-local, or cloud metadata ranges are rejected by default.
+
+If you run an internal relay (Mailpit, Postfix on a Docker or VPN network) on a self-hosted instance, a workspace owner can enable **Allow private network destinations** under [Instance settings](/guide/instance-settings#outbound-destinations). This override is audited and disabled in Cloud mode.
 
 ## Self-hosted mail server — opening extra ports
 

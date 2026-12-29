@@ -87,12 +87,13 @@ type Template struct {
 }
 
 type APIKey struct {
-	ID         string  `json:"id"`
-	ProjectID  string  `json:"project_id"`
-	Name       string  `json:"name"`
-	KeyPrefix  string  `json:"key_prefix"`
-	LastUsedAt *string `json:"last_used_at"`
-	CreatedAt  string  `json:"created_at"`
+	ID         string   `json:"id"`
+	ProjectID  string   `json:"project_id"`
+	Name       string   `json:"name"`
+	KeyPrefix  string   `json:"key_prefix"`
+	Scopes     []string `json:"scopes"`
+	LastUsedAt *string  `json:"last_used_at"`
+	CreatedAt  string   `json:"created_at"`
 }
 
 func nullStr(ns sql.NullString) *string {
@@ -396,11 +397,16 @@ func FromEmailLogs(logs []db.EmailLog) []EmailLog {
 }
 
 func FromAPIKey(k db.ApiKey) APIKey {
+	scopes := k.Scopes
+	if scopes == nil {
+		scopes = []string{}
+	}
 	return APIKey{
 		ID:         k.ID.String(),
 		ProjectID:  k.ProjectID.String(),
 		Name:       k.Name,
 		KeyPrefix:  k.KeyPrefix,
+		Scopes:     scopes,
 		LastUsedAt: nullTime(k.LastUsedAt),
 		CreatedAt:  k.CreatedAt.Format(time.RFC3339),
 	}

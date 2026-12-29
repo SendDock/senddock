@@ -2,8 +2,8 @@
 
 Copy-paste-ready snippets for the most common SendDock operations in **cURL, JavaScript (Node), Python, Java, C# and PHP**.
 
-::: tip Using TypeScript or JavaScript? Skip the boilerplate
-The official [TypeScript SDK](./sdk) wraps all of this in a typed client — auth, retries, timeouts and error handling included. `npm install @senddock/sdk`.
+::: tip Using TypeScript, JavaScript, or Python? Skip the boilerplate
+The official [TypeScript SDK](./sdk) (`npm install @senddock/sdk`) and [Python SDK](./sdk-python) (`pip install git+https://github.com/SendDock/senddock-python.git`) wrap the runtime API in typed clients — auth, retries, timeouts, webhook verification, and error handling included.
 :::
 
 Every example uses three placeholders — replace them once and the rest works:
@@ -14,7 +14,7 @@ Every example uses three placeholders — replace them once and the rest works:
 | `YOUR_API_KEY` | A project-scoped API key (`sk_…`). Create one in **Settings → API Keys**, see the [API Keys API](./api-keys). |
 | `YOUR_PROJECT_ID` | The project UUID. It's the segment after `/projects/` in the dashboard URL. |
 
-The API root is always `${YOUR_BASE_URL}/api/v1`. Authentication is `Authorization: Bearer ${YOUR_API_KEY}` for every endpoint that supports API keys (sending, broadcast, batch, subscribers/import, stats). Cookie-only endpoints are noted on each reference page — full list at [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys).
+The API root is always `${YOUR_BASE_URL}/api/v1`. Authentication is `Authorization: Bearer ${YOUR_API_KEY}` with a key carrying the required scope for each endpoint. Cookie-only endpoints are noted on each reference page — full scope matrix at [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 All request and response bodies are `application/json` unless stated otherwise.
 
@@ -218,7 +218,7 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
 
 ## Batch send
 
-Send the same template to many recipients with per-recipient variables. Hard cap of **500 recipients per call** — the API rejects larger batches with a `400`. At 10 calls per minute per project that adds up to 5,000 recipients per minute; for full lists use [Broadcast](#broadcast-to-all-subscribers).
+Send the same template to many recipients with per-recipient variables (requires the `broadcast` scope on the API key). Hard cap of **500 recipients per call** — the API rejects larger batches with a `400`. At 10 calls per minute per project that adds up to 5,000 recipients per minute; for full lists use [Broadcast](#broadcast-to-all-subscribers).
 
 ::: code-group
 
@@ -348,12 +348,12 @@ curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(["template_id" => "YOUR_TEMPLAT
 
 :::
 
-Returns `{"sent": N, "broadcast_id": "uuid"}` once the send has been enqueued for every active subscriber — `sent` is the number enqueued, not yet delivered. The `failed` and `suppressed` fields of the same object are omitted here because the enqueue targets active subscribers only. `broadcast_id` is the handle on the broadcast after that: the dashboard's **Broadcasts** tab (`GET /projects/{id}/broadcasts`) reads its `sent_count`, `failed_count` and `suppressed_count` as the worker drains the queue — that endpoint is cookie-only, so it is not callable with an API key. Broadcast is rate-limited to **5 calls per hour per project** to prevent runaway sends.
+Returns `{"sent": N, "failed": 0, "broadcast_id": "uuid"}` once the send has been enqueued for every active subscriber — `sent` is the number enqueued, `failed` is `0` at enqueue time, and `suppressed` is omitted until the worker runs. `broadcast_id` is the handle on the broadcast after that: the dashboard's **Broadcasts** tab (`GET /projects/{id}/broadcasts`) reads its `sent_count`, `failed_count` and `suppressed_count` as the worker drains the queue — that endpoint is cookie-only, so it is not callable with an API key. Broadcast is rate-limited to **5 calls per hour per project** to prevent runaway sends.
 
 ## Add a subscriber
 
-::: warning Use the import endpoint from API-key contexts
-The single-subscriber endpoint `POST /api/v1/projects/{id}/subscribers` is **cookie-only** — API keys cannot call it. To add subscribers from server-side code, post to `/subscribers/import` with a single-element array. Same endpoint scales from one row to tens of thousands. See the [authentication table](./authentication#endpoints-that-accept-api-keys) for the full list of API-key-callable endpoints.
+::: tip Single or bulk adds with scoped API keys
+Both `POST /api/v1/projects/{id}/subscribers` (single subscriber) and `POST /api/v1/projects/{id}/subscribers/import` (array of 1 to tens of thousands with MX/disposable validation) accept an API key carrying the `subscribers:write` scope. See the [scope matrix](./authentication#scopes-and-endpoints-that-accept-api-keys).
 :::
 
 ::: code-group
@@ -427,12 +427,12 @@ $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
 :::
 
-Returns `200` with `{imported, duplicates, syntax_invalid, no_mx, disposable, suppressed, rejected}`. `duplicates` are addresses already on the list; `rejected` is the per-row breakdown of rows that failed validation (disposable domain, bad MX, malformed). Pass an array of any length — it's the same endpoint whether you're importing one row or fifty thousand. See [Subscribers → Bulk import](./subscribers#bulk-import).
+Returns `200` with `{imported, duplicates, syntax_invalid, no_mx, disposable, suppressed, rejected}`. `duplicates` are addresses already on the list; `rejected` is the per-row breakdown of rows that failed validation (disposable domain, bad MX, malformed). Pass a JSON array up to the 10 MiB global request body limit — for larger lists, chunk into multiple requests. See [Subscribers → Bulk import](./subscribers#bulk-import).
 
 ## List subscribers (paginated)
 
-::: warning Cookie auth only
-`GET /subscribers` is cookie-only — a project API key cannot list subscribers (see [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys)). Log in first, then send the session cookie instead of `Authorization: Bearer`. The cURL example uses `-b cookies.txt`; the other examples send the `access_token` cookie you received at login.
+::: tip Cookie auth or `subscribers:read` API key
+`GET /subscribers` accepts either a session cookie or an API key carrying the `subscribers:read` scope (see [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys)). The examples below show cookie auth; you can swap `-b cookies.txt` / the `Cookie` header for `Authorization: Bearer YOUR_API_KEY`.
 :::
 
 ::: code-group
@@ -587,11 +587,9 @@ function verify(rawBody, header, secret, maxSkewSeconds = 300) {
   mac.update(rawBody)
   const expected = mac.digest('hex')
 
-  // Both buffers must be the same length for timingSafeEqual.
-  return expected.length === sig.length && crypto.timingSafeEqual(
-    Buffer.from(expected, 'hex'),
-    Buffer.from(sig, 'hex')
-  )
+  const expectedBuf = Buffer.from(expected, 'hex')
+  const sigBuf = Buffer.from(sig, 'hex')
+  return expectedBuf.length === sigBuf.length && crypto.timingSafeEqual(expectedBuf, sigBuf)
 }
 ```
 
@@ -694,13 +692,13 @@ All errors return JSON of the shape `{"error": "human-readable message"}` with t
 | `400` | Body fails validation. The error string usually points at the offending field. |
 | `401` | Missing / wrong API key. Cookie session expired and refresh failed. |
 | `402` | Pro feature requested without a valid Pro license. |
-| `403` | The authenticated user / API key doesn't own this project. |
+| `403` | The API key belongs to another project or lacks the required scope, or the user's workspace role lacks the required capability. |
 | `404` | Project / template / subscriber not found. |
 | `409` | Duplicate (e.g. subscriber email already exists). |
 | `429` | Rate limited. Honor `Retry-After` (in seconds). |
 | `5xx` | Server error. Retry with backoff. |
 
-A suppressed recipient is **not** an error: `/send` answers `200` with `{"message": "suppressed", "suppressed": 1}`, and batch/broadcast count those recipients in the `suppressed` field. The send is logged with status `suppressed` and no SMTP attempt happens.
+A suppressed recipient is **not** an error: `/send` answers `200` with `{"message": "suppressed", "suppressed": 1}` (or `{"sent": 0, "failed": 0, "suppressed": 1}` when sending by `subscriber_id`), `/send/batch` counts them in `suppressed`, and broadcasts report them asynchronously in `suppressed_count` via `GET /broadcasts`. The send is logged with status `suppressed` and no SMTP attempt happens.
 
 ## What's next
 

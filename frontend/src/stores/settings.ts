@@ -6,6 +6,7 @@ import { useAppStore } from '@/stores/app'
 export interface InstanceSettings {
     public_url: string
     session_idle_timeout_minutes: number
+    allow_private_destinations: boolean
 }
 
 export const useSettingsStore = defineStore('settings', () => {

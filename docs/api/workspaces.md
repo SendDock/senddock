@@ -117,7 +117,7 @@ Owner only.
 
 The user must already have a SendDock account on this instance. Returns `404` (`{"error":"user not found"}`) if no account uses that email — use the [Create user](#create-user) endpoint below instead.
 
-`role` is required — omitting it or sending an unknown value returns `400`. Valid values: `owner`, `admin`, `developer`, `viewer`. See the [role matrix](../guide/workspaces#roles-capabilities).
+`role` is required — omitting it or sending an unknown value returns `400`. Valid values: `owner`, `admin`, `developer`, `viewer`. See the [role matrix](../guide/members#roles-capabilities).
 
 **Response — 201 Created**
 
@@ -198,9 +198,9 @@ The removed user's access to every project in the workspace is revoked immediate
 |---|---|
 | `400` | Body fails validation, unknown role. |
 | `401` | Missing / wrong session cookie. |
-| `402` | Removing another member requires a Team plan. |
-| `403` | Action requires owner role, or caller is not a member of the workspace. |
-| `404` | Workspace, member or invited user not found. |
+| `402` | Adding a member, creating a user, changing a role, or removing another member requires a Team plan. |
+| `403` | Action requires owner role, caller is not a member of the workspace, or the workspace does not exist on `PATCH`/`DELETE` and member/project reads. |
+| `404` | Member not found on `PATCH /members/{userId}`, or invited user email not found on `POST /members`. (`DELETE /members/{userId}` is idempotent and returns `204` if the user is not a member.) |
 | `409` | Last-owner guard, or workspace still has projects on delete. |
 | `500` | Server error. |
 

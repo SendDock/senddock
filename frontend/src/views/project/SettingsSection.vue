@@ -17,9 +17,46 @@ interface APIKey {
     id: string
     name: string
     key_prefix: string
+    scopes: string[]
     last_used_at: string | null
     created_at: string
 }
+
+const ALL_API_KEY_SCOPES = [
+    { value: 'send', label: 'send', desc: 'Transactional email send' },
+    { value: 'broadcast', label: 'broadcast', desc: 'Send broadcasts and batch sends' },
+    { value: 'stats:read', label: 'stats:read', desc: 'Read project stats' },
+    { value: 'subscribers:read', label: 'subscribers:read', desc: 'List subscribers, tags, fields, newsletters' },
+    { value: 'subscribers:write', label: 'subscribers:write', desc: 'Create, import, update, delete subscribers' },
+    { value: 'templates:read', label: 'templates:read', desc: 'List and read templates' },
+    { value: 'templates:write', label: 'templates:write', desc: 'Create, update, delete templates' },
+    { value: 'segments:read', label: 'segments:read', desc: 'List and preview segments' },
+    { value: 'segments:write', label: 'segments:write', desc: 'Create, update, delete segments' },
+    { value: 'webhooks:read', label: 'webhooks:read', desc: 'List webhooks and deliveries' },
+    { value: 'webhooks:write', label: 'webhooks:write', desc: 'Create, pause, delete webhooks' },
+    { value: 'campaigns:read', label: 'campaigns:read', desc: 'List campaigns' },
+    { value: 'campaigns:write', label: 'campaigns:write', desc: 'Create, update, delete campaigns' },
+    { value: 'suppressions:read', label: 'suppressions:read', desc: 'List suppression entries' },
+    { value: 'suppressions:write', label: 'suppressions:write', desc: 'Add or remove suppressions' },
+]
+
+const SCOPE_PRESETS: Array<{ label: string; scopes: string[] }> = [
+    { label: 'Sending only', scopes: ['send'] },
+    { label: 'Newsletter signup', scopes: ['subscribers:write'] },
+    {
+        label: 'Read-only',
+        scopes: [
+            'stats:read',
+            'subscribers:read',
+            'templates:read',
+            'segments:read',
+            'webhooks:read',
+            'campaigns:read',
+            'suppressions:read',
+        ],
+    },
+    { label: 'Full access', scopes: ALL_API_KEY_SCOPES.map(s => s.value) },
+]
 
 interface APIKeyCreateResult {
     key: string
@@ -126,15 +163,30 @@ async function loadBounceIMAP() {
 }
 
 async function saveBounceIMAP() {
+    if (imapForm.value.port < 1 || imapForm.value.port > 65535) {
+        toast.error('Port must be between 1 and 65535')
+        return
+    }
+    if (imapForm.value.enabled && !imapConfig.value.password_set && !imapForm.value.password) {
+        toast.error('Password is required to enable IMAP')
+        return
+    }
     imapLoading.value = true
     try {
-        await api(`/projects/${props.project.id}/bounce-imap`, {
+        const res = await api<BounceIMAPConfig>(`/projects/${props.project.id}/bounce-imap`, {
             method: 'PUT',
             body: imapForm.value,
         })
+        imapConfig.value = res
+        imapForm.value = {
+            host: res.host ?? '',
+            port: res.port ?? 993,
+            user: res.user ?? '',
+            password: '',
+            folder: res.folder || 'INBOX',
+            enabled: res.enabled,
+        }
         toast.success('Bounce mailbox settings saved')
-        imapForm.value.password = ''
-        loadBounceIMAP()
     } catch (e: any) {
         toast.error(e.message || 'Failed to save IMAP settings')
     } finally {
@@ -167,8 +219,48 @@ const generalLoading = ref(false)
 const apiKeys = ref<APIKey[]>([])
 const showKeyModal = ref(false)
 const newKeyName = ref('')
+const newKeyScopes = ref<string[]>(['send'])
 const keyLoading = ref(false)
 const createdKey = ref('')
+
+const editingKey = ref<APIKey | null>(null)
+const editKeyScopes = ref<string[]>([])
+const editScopesLoading = ref(false)
+
+function applyScopePreset(target: 'create' | 'edit', scopes: string[]) {
+    if (target === 'create') {
+        newKeyScopes.value = [...scopes]
+    } else {
+        editKeyScopes.value = [...scopes]
+    }
+}
+
+function openEditScopes(key: APIKey) {
+    editingKey.value = key
+    editKeyScopes.value = [...(key.scopes || [])]
+}
+
+async function handleSaveScopes() {
+    if (!editingKey.value) return
+    if (editKeyScopes.value.length === 0) {
+        toast.error('Select at least one scope')
+        return
+    }
+    editScopesLoading.value = true
+    try {
+        await api<APIKey>(`/projects/${props.project.id}/keys/${editingKey.value.id}`, {
+            method: 'PATCH',
+            body: { scopes: editKeyScopes.value },
+        })
+        toast.success('API key scopes updated')
+        editingKey.value = null
+        fetchAPIKeys()
+    } catch (e: any) {
+        toast.error(e.message || 'Failed to update scopes')
+    } finally {
+        editScopesLoading.value = false
+    }
+}
 
 const deleteConfirmName = ref('')
 const deleteLoading = ref(false)
@@ -216,14 +308,19 @@ async function handleCreateKey() {
         toast.error('Name is required')
         return
     }
+    if (newKeyScopes.value.length === 0) {
+        toast.error('Select at least one scope')
+        return
+    }
     keyLoading.value = true
     try {
         const result = await api<APIKeyCreateResult>(`/projects/${props.project.id}/keys`, {
             method: 'POST',
-            body: { name: newKeyName.value },
+            body: { name: newKeyName.value, scopes: newKeyScopes.value },
         })
         createdKey.value = result.key
         newKeyName.value = ''
+        newKeyScopes.value = ['send']
         toast.success('API key created')
         fetchAPIKeys()
     } catch (e: any) {
@@ -237,6 +334,7 @@ function closeKeyModal() {
     showKeyModal.value = false
     createdKey.value = ''
     newKeyName.value = ''
+    newKeyScopes.value = ['send']
 }
 
 async function copyKey() {
@@ -308,14 +406,14 @@ async function handleDelete() {
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 max-w-lg">
             <h2 class="text-sm font-medium text-white mb-2">Instance URL</h2>
             <p class="text-xs text-zinc-400 mb-4">
-                Public URL used to build unsubscribe links and tracking pixels in outgoing emails. Set <code class="text-zinc-300">PUBLIC_URL</code> in your environment to change it.
+                Public URL used to build unsubscribe links and tracking pixels in outgoing emails. Change it under <RouterLink to="/instance" class="text-zinc-200 underline hover:text-white">Instance</RouterLink>.
             </p>
             <div class="flex items-center gap-2">
                 <code class="flex-1 px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-lg text-xs text-white break-all">{{ instanceUrl }}</code>
                 <AppButton type="button" variant="outline" size="sm" @click="copyInstanceUrl">Copy</AppButton>
             </div>
             <p v-if="isLocalhost" class="text-xs text-amber-400 mt-3">
-                Heads up: this URL points to localhost. Unsubscribe links and tracking pixels in outgoing emails won't work outside this machine. Set <code>PUBLIC_URL</code> to your public domain in production.
+                Heads up: this URL points to localhost. Unsubscribe links and tracking pixels in outgoing emails won't work outside this machine. Configure your public domain under Instance in production.
             </p>
         </div>
 
@@ -329,21 +427,35 @@ async function handleDelete() {
                 Use API keys to authenticate requests from external applications. Keys are shown only once when created.
             </p>
 
-            <div v-if="apiKeys.length > 0" class="space-y-2">
+            <div v-if="apiKeys.length > 0" class="space-y-3">
                 <div v-for="key in apiKeys" :key="key.id"
-                    class="flex items-center justify-between py-2 border-b border-zinc-800 last:border-0">
-                    <div>
-                        <p class="text-sm text-white">{{ key.name }}</p>
-                        <p class="text-xs text-zinc-400 mt-0.5">
-                            <code>{{ key.key_prefix }}...</code>
-                            <span class="ml-2">Created {{ new Date(key.created_at).toLocaleDateString() }}</span>
-                            <span v-if="key.last_used_at" class="ml-2">Last used {{ new Date(key.last_used_at).toLocaleDateString() }}</span>
-                        </p>
+                    class="py-2.5 border-b border-zinc-800 last:border-0 space-y-2">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="text-sm text-white">{{ key.name }}</p>
+                            <p class="text-xs text-zinc-400 mt-0.5">
+                                <code>{{ key.key_prefix }}...</code>
+                                <span class="ml-2">Created {{ new Date(key.created_at).toLocaleDateString() }}</span>
+                                <span v-if="key.last_used_at" class="ml-2">Last used {{ new Date(key.last_used_at).toLocaleDateString() }}</span>
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <button @click="openEditScopes(key)"
+                                class="text-xs text-zinc-400 hover:text-white transition cursor-pointer">
+                                Scopes
+                            </button>
+                            <button @click="handleRevokeKey(key)"
+                                class="text-xs text-zinc-400 hover:text-red-400 transition cursor-pointer">
+                                Revoke
+                            </button>
+                        </div>
                     </div>
-                    <button @click="handleRevokeKey(key)"
-                        class="text-xs text-zinc-400 hover:text-red-400 transition cursor-pointer">
-                        Revoke
-                    </button>
+                    <div v-if="key.scopes && key.scopes.length > 0" class="flex flex-wrap gap-1.5">
+                        <span v-for="scope in key.scopes" :key="scope"
+                            class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-300">
+                            {{ scope }}
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -406,9 +518,9 @@ async function handleDelete() {
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 max-w-lg opacity-60">
             <div class="flex items-center gap-2 mb-2">
                 <h2 class="text-sm font-medium text-white">Team Members</h2>
-                <span class="text-xs px-2 py-0.5 bg-zinc-850 text-zinc-300 rounded">PRO</span>
+                <span class="text-xs px-2 py-0.5 bg-zinc-850 text-zinc-300 rounded">TEAM</span>
             </div>
-            <p class="text-xs text-zinc-400">Invite team members and manage roles. Available in the Pro edition.</p>
+            <p class="text-xs text-zinc-400">Invite team members and manage roles from workspace settings. Available on the Team plan.</p>
         </div>
 
         <AppConfirmModal
@@ -455,10 +567,60 @@ async function handleDelete() {
 
             <form v-else @submit.prevent="handleCreateKey" class="space-y-4">
                 <AppInput v-model="newKeyName" label="Key Name" placeholder="Production API" required />
-                <p class="text-xs text-zinc-400">Give your key a descriptive name so you can identify it later.</p>
+                <div class="space-y-2">
+                    <p class="text-xs font-medium text-zinc-300">Presets</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button v-for="preset in SCOPE_PRESETS" :key="preset.label" type="button"
+                            @click="applyScopePreset('create', preset.scopes)"
+                            class="text-xs px-2.5 py-1 rounded-md border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition cursor-pointer">
+                            {{ preset.label }}
+                        </button>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    <p class="text-xs font-medium text-zinc-300">Scopes</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                        <label v-for="scope in ALL_API_KEY_SCOPES" :key="scope.value"
+                            class="flex items-start gap-2 p-2 rounded-lg bg-zinc-950 border border-zinc-800 cursor-pointer">
+                            <input v-model="newKeyScopes" type="checkbox" :value="scope.value" class="mt-0.5 accent-white" />
+                            <span class="min-w-0">
+                                <span class="block text-xs font-mono text-white">{{ scope.label }}</span>
+                                <span class="block text-[11px] text-zinc-400">{{ scope.desc }}</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
                 <AppButton :loading="keyLoading">
                     {{ keyLoading ? 'Creating...' : 'Create Key' }}
                 </AppButton>
+            </form>
+        </AppModal>
+
+        <AppModal :show="Boolean(editingKey)" :title="editingKey ? `Edit scopes — ${editingKey.name}` : 'Edit scopes'" @close="editingKey = null">
+            <form @submit.prevent="handleSaveScopes" class="space-y-4">
+                <div class="flex flex-wrap gap-1.5">
+                    <button v-for="preset in SCOPE_PRESETS" :key="preset.label" type="button"
+                        @click="applyScopePreset('edit', preset.scopes)"
+                        class="text-xs px-2.5 py-1 rounded-md border border-zinc-700 text-zinc-300 hover:text-white hover:border-zinc-500 transition cursor-pointer">
+                        {{ preset.label }}
+                    </button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-64 overflow-y-auto pr-1">
+                    <label v-for="scope in ALL_API_KEY_SCOPES" :key="scope.value"
+                        class="flex items-start gap-2 p-2 rounded-lg bg-zinc-950 border border-zinc-800 cursor-pointer">
+                        <input v-model="editKeyScopes" type="checkbox" :value="scope.value" class="mt-0.5 accent-white" />
+                        <span class="min-w-0">
+                            <span class="block text-xs font-mono text-white">{{ scope.label }}</span>
+                            <span class="block text-[11px] text-zinc-400">{{ scope.desc }}</span>
+                        </span>
+                    </label>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <AppButton type="button" variant="outline" @click="editingKey = null">Cancel</AppButton>
+                    <AppButton :loading="editScopesLoading">
+                        {{ editScopesLoading ? 'Saving...' : 'Save Scopes' }}
+                    </AppButton>
+                </div>
             </form>
         </AppModal>
     </div>

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -20,6 +21,7 @@ const (
 
 var (
 	ErrWorkspaceNotFound       = errors.New("workspace not found")
+	ErrWorkspaceNameRequired   = errors.New("name is required")
 	ErrWorkspaceForbidden      = errors.New("forbidden")
 	ErrWorkspaceOwnerRequired  = errors.New("workspace owner required")
 	ErrWorkspaceHasProjects    = errors.New("workspace still has projects")
@@ -28,7 +30,16 @@ var (
 	ErrLastOwner               = errors.New("cannot remove the last owner")
 	ErrWorkspaceMembersLicense = errors.New("license required for workspace members")
 	ErrEmailTaken              = errors.New("email already registered")
+	ErrMemberNotFound          = errors.New("member not found")
 )
+
+type ValidationError struct {
+	msg string
+}
+
+func (e ValidationError) Error() string {
+	return e.msg
+}
 
 type WorkspaceService struct {
 	queries *db.Queries
@@ -70,6 +81,11 @@ func (s *WorkspaceService) Create(ctx context.Context, userID uuid.UUID, name st
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return db.Workspace{}, errors.New("name is required")
+	}
+	if s.quota != nil {
+		if err := s.quota.AllowWorkspace(ctx, userID.String()); err != nil {
+			return db.Workspace{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
+		}
 	}
 	// A workspace whose owner row never landed is invisible to everyone: no screen lists
 	// it and no screen can delete it. Both writes go in together.
@@ -117,7 +133,7 @@ func (s *WorkspaceService) Get(ctx context.Context, workspaceID, userID uuid.UUI
 func (s *WorkspaceService) Rename(ctx context.Context, workspaceID, userID uuid.UUID, name string) (db.Workspace, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return db.Workspace{}, errors.New("name is required")
+		return db.Workspace{}, ErrWorkspaceNameRequired
 	}
 	if err := s.requireOwner(ctx, workspaceID, userID); err != nil {
 		return db.Workspace{}, err
@@ -191,19 +207,21 @@ func (s *WorkspaceService) AddMember(ctx context.Context, workspaceID, actorID u
 	if err != nil {
 		return MemberView{}, err
 	}
-	if _, err := s.queries.AddWorkspaceMember(ctx, db.AddWorkspaceMemberParams{
+	member, err := s.queries.AddWorkspaceMember(ctx, db.AddWorkspaceMemberParams{
 		WorkspaceID: workspaceID,
 		UserID:      user.ID,
 		Role:        role,
 		InvitedBy:   uuid.NullUUID{UUID: actorID, Valid: true},
-	}); err != nil {
+	})
+	if err != nil {
 		return MemberView{}, err
 	}
 	return MemberView{
-		UserID: user.ID,
-		Email:  user.Email,
-		Name:   user.Name,
-		Role:   role,
+		UserID:    user.ID,
+		Email:     user.Email,
+		Name:      user.Name,
+		Role:      role,
+		CreatedAt: member.CreatedAt.UTC().Format("2006-01-02T15:04:05Z07:00"),
 	}, nil
 }
 
@@ -225,10 +243,10 @@ func (s *WorkspaceService) CreateUserAndAddMember(ctx context.Context, workspace
 	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
 	if email == "" || name == "" {
-		return CreatedUser{}, errors.New("email and name are required")
+		return CreatedUser{}, ValidationError{msg: "email and name are required"}
 	}
 	if err := ValidatePassword(password); err != nil {
-		return CreatedUser{}, err
+		return CreatedUser{}, ValidationError{msg: err.Error()}
 	}
 	if err := s.requireOwner(ctx, workspaceID, actorID); err != nil {
 		return CreatedUser{}, err
@@ -307,8 +325,9 @@ func (s *WorkspaceService) UpdateMemberRole(ctx context.Context, workspaceID, ac
 		Role:        role,
 	})
 	if err != nil {
-		// The database rejects a role it does not know. That is a bad request, not a
-		// server failure, so do not let the constraint error surface as a 500.
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrMemberNotFound
+		}
 		if isCheckConstraintViolation(err) {
 			return ErrInvalidRole
 		}

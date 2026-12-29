@@ -7,7 +7,7 @@ There are two configurable sources, plus a public ingest endpoint that providers
 - **IMAP poller** — SendDock logs into a bounce mailbox every 5 minutes and parses DSNs.
 - **Webhook ingest** — SendDock receives a POST from your provider (Mailgun, SES via SNS, custom).
 
-In-session SMTP detection (5xx on `RCPT TO`) needs no configuration and is always on.
+In-session SMTP detection (5xx on `MAIL FROM`, `RCPT TO` or `DATA`) needs no configuration and is always on.
 
 All three detection sources write the same suppression reason `bounce`; the parsed SMTP/DSN text is stored in the entry's `source` field (e.g. `webhook ingest: 550 …`, `imap dsn poll`, or `smtp 550 during rcpt: …`).
 
@@ -56,17 +56,17 @@ PUT /api/v1/projects/{id}/bounce-imap
 | Field | Type | Required | Description |
 |---|---|---|---|
 | `enabled` | bool | yes | When `false`, the poller stops scanning this mailbox. |
-| `host` | string | yes if `enabled` | TLS-only — plaintext IMAP is rejected. |
-| `port` | int | yes if `enabled` | Typically `993`. |
+| `host` | string | yes if `enabled` | TLS-only — plaintext IMAP is rejected. Validated against the SSRF guard (private/loopback hosts require **Allow private network destinations** under **Instance** on self-hosted). |
+| `port` | int | no (default `993`) | Typically `993`. |
 | `user` | string | yes if `enabled` | Mailbox account. |
-| `password` | string | yes if `enabled` (or omit to keep current) | Encrypted at rest with the same key SMTP uses. |
+| `password` | string | yes if `enabled` (or omit to keep current) | Encrypted at rest with `ENCRYPTION_KEY` / `ENCRYPTION_KEYS` (falls back to `JWT_SECRET`). |
 | `folder` | string | no (default `INBOX`) | Folder name to scan. |
 
-The poller logs in over TLS, scans for unread messages, parses `Final-Recipient` (RFC 3464) first, falls back to scanning for `5xx` lines, adds matched recipients to the [suppression list](./suppressions), and marks each message `\Seen` (never deletes).
+The poller logs in over TLS, scans for unread messages, parses `Final-Recipient` (RFC 3464) first, falls back to scanning for `5xx` lines, adds matched recipients to the [suppression list](./suppressions), and marks each matched bounce message `\Seen` (unrelated unread messages are left unread, and nothing is ever deleted).
 
 ### Response
 
-`200 OK` with the new config (same shape as `GET`).
+`200 OK` with the updated config (same shape as `GET /bounce-imap`: `enabled`, `folder`, `host`, `port`, `user`, `password_set`).
 
 ### Audit
 
@@ -126,15 +126,17 @@ This is the URL you give to your email provider. It's not under `/api/v1` becaus
 
 ### Request body — generic
 
-A single object (or an array of objects) with at least `email` and optional `reason` / `type`. `reason` is free-text stored as the entry's `source`; if you send only `type` (e.g. `permanent`), it's used as that text. Every reported bounce is suppressed — SendDock does not distinguish permanent vs transient here, so only report hard bounces.
+A single JSON object — or a JSON array of objects — with at least `email` and optional `reason` / `type`. `reason` is free-text stored as the entry's `source`; if you send only `type` (e.g. `permanent`), it's used as that text. Every reported bounce is suppressed — SendDock does not distinguish permanent vs transient here, so only report hard bounces.
 
 ```json
 { "email": "user@example.com", "reason": "550 mailbox unavailable", "type": "permanent" }
 ```
 
+Single-object requests return `{"status": "accepted", "email": "user@example.com"}`; array requests return `{"status": "accepted", "accepted": 2, "emails": [...]}`.
+
 ### Request body — Mailgun event-data webhook
 
-Send the verbatim payload Mailgun POSTs for `permanent_failure` (or `failed`) events. SendDock parses `event-data.recipient` and `event-data.delivery-status` automatically:
+Send the verbatim payload Mailgun POSTs for **Permanent failure** (`event-data.event` set to `"failed"` or `"rejected"`). SendDock reads `event-data.recipient`, `event-data.reason`, and `event-data.severity` automatically:
 
 ```json
 {
@@ -177,4 +179,4 @@ The endpoint is **idempotent at the suppression layer** — re-posting the same 
 
 - [Bounces guide](../guide/bounces) — when each detection source fires and how it interacts with suppressions and webhooks.
 - [Suppressions API](./suppressions) — what the bounce sources write to.
-- [Webhooks API](./webhooks) — `email.bounced` event fired downstream when a hard bounce is recorded.
+- [Webhooks API](./webhooks) — `email.bounced` event fired downstream on in-session SMTP 5xx hard bounces.

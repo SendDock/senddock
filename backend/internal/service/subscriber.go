@@ -60,7 +60,7 @@ func (s *SubscriberService) Create(ctx context.Context, projectID, email, name, 
 
 	if s.quota != nil {
 		if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
-			return db.Subscriber{}, err
+			return db.Subscriber{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
 		}
 	}
 
@@ -167,6 +167,32 @@ func (s *SubscriberService) BulkRemoveTags(ctx context.Context, projectID string
 	})
 }
 
+func (s *SubscriberService) UpdateName(ctx context.Context, subscriberID, projectID, name string) (db.Subscriber, error) {
+	sid, err := uuid.Parse(subscriberID)
+	if err != nil {
+		return db.Subscriber{}, errors.New("invalid subscriber id")
+	}
+	pid, err := uuid.Parse(projectID)
+	if err != nil {
+		return db.Subscriber{}, errors.New("invalid project id")
+	}
+
+	existing, err := s.queries.GetSubscriberByID(ctx, db.GetSubscriberByIDParams{
+		ID:        sid,
+		ProjectID: pid,
+	})
+	if err != nil {
+		return db.Subscriber{}, err
+	}
+
+	return s.queries.UpdateSubscriber(ctx, db.UpdateSubscriberParams{
+		ID:        sid,
+		ProjectID: pid,
+		Name:      strings.TrimSpace(name),
+		Email:     existing.Email,
+	})
+}
+
 func (s *SubscriberService) UpdateFields(ctx context.Context, subscriberID, projectID string, fields map[string]any) (db.Subscriber, error) {
 	sid, err := uuid.Parse(subscriberID)
 	if err != nil {
@@ -241,6 +267,12 @@ func (s *SubscriberService) BulkImport(ctx context.Context, projectID string, su
 		return ImportResult{}, errors.New("invalid project id")
 	}
 
+	if s.quota != nil {
+		if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
+			return ImportResult{}, fmt.Errorf("%w: %v", ErrQuotaExceeded, err)
+		}
+	}
+
 	result := ImportResult{Rejected: []RejectedRow{}}
 	mxCache := make(map[string]bool)
 
@@ -282,7 +314,14 @@ func (s *SubscriberService) BulkImport(ctx context.Context, projectID string, su
 			continue
 		}
 
-		_, err = s.queries.CreateSubscriber(ctx, db.CreateSubscriberParams{
+		if s.quota != nil {
+			if err := s.quota.AllowSubscribers(ctx, projectID, 1); err != nil {
+				result.Rejected = append(result.Rejected, RejectedRow{Email: normalized, Name: sub.Name, Reason: "quota_exceeded"})
+				continue
+			}
+		}
+
+		created, err := s.queries.CreateSubscriber(ctx, db.CreateSubscriberParams{
 			ProjectID: pid,
 			Email:     normalized,
 			Name:      sub.Name,
@@ -296,6 +335,7 @@ func (s *SubscriberService) BulkImport(ctx context.Context, projectID string, su
 			continue
 		}
 		result.Imported++
+		s.dispatch(ctx, "subscriber.created", created)
 	}
 	return result, nil
 }
@@ -434,9 +474,22 @@ func (s *SubscriberService) BulkUpdateStatus(ctx context.Context, projectID stri
 		return nil
 	}
 
-	return s.queries.BulkUpdateSubscriberStatus(ctx, db.BulkUpdateSubscriberStatusParams{
+	updated, err := s.queries.BulkUpdateSubscriberStatus(ctx, db.BulkUpdateSubscriberStatusParams{
 		ProjectID: pid,
 		Column2:   uuids,
 		Status:    status,
 	})
+	if err != nil {
+		return err
+	}
+
+	if status == "unsubscribed" {
+		for _, sub := range updated {
+			if s.suppressions != nil {
+				_, _ = s.suppressions.Add(ctx, pid, sub.Email, SuppressionReasonUnsubscribe, "manual subscriber status change")
+			}
+			s.dispatch(ctx, "subscriber.unsubscribed", sub)
+		}
+	}
+	return nil
 }

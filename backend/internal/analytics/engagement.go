@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 type Breakdown struct {
@@ -59,9 +60,21 @@ func (h *Handler) Engagement(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid newsletter_id")
 			return
 		}
-		nlFilter = " AND newsletter_id = $4"
-		nlAliased = " AND l.newsletter_id = $4"
 		nlArgs = append(nlArgs, newsletterID)
+		idx := 3 + len(nlArgs)
+		nlFilter += fmt.Sprintf(" AND newsletter_id = $%d", idx)
+		nlAliased += fmt.Sprintf(" AND l.newsletter_id = $%d", idx)
+	}
+
+	subIDs, _, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
+	}
+	if subIDs != nil {
+		nlArgs = append(nlArgs, pq.Array(subIDs))
+		idx := 3 + len(nlArgs)
+		nlFilter += fmt.Sprintf(" AND subscriber_id = ANY($%d)", idx)
+		nlAliased += fmt.Sprintf(" AND l.subscriber_id = ANY($%d)", idx)
 	}
 
 	out := Engagement{

@@ -32,27 +32,27 @@ From the **Campaigns** tab in your project, click **+ New Campaign**, then:
 
 1. **Name** the campaign (for your own reference in the list).
 2. Pick a **template**.
-3. Optionally pick a **[newsletter](./newsletters)** — only its active opted-in members receive the campaign, and unsubscribe links are scoped to it. Leave it on *All active subscribers* otherwise. (Segments are not available for scheduled campaigns today — only a newsletter can narrow the audience. To target a segment, send an immediate broadcast from the composer.)
+3. Optionally pick a **[newsletter](./newsletters)** (shown when the project has newsletters) — only its active opted-in members receive the campaign, and unsubscribe links are scoped to it. Leave it on *No newsletter — whole audience* otherwise. (Segments are not available for scheduled campaigns today — only a newsletter can narrow the audience. To target a segment, send an immediate broadcast from the composer.)
 4. Optionally **override the subject**.
 5. Fill in any **template variables** — each custom `{{placeholder}}` in the template gets its own input, applied to every recipient (subscriber values like `{{name}}` are filled per person automatically).
-6. Choose **Send now** to broadcast immediately, or **Schedule** and set a date and time.
+6. Choose **Send Now** to broadcast immediately, or **Schedule for later** and set a date and time.
 
-Click **Create** and it appears in the list. The programmatic equivalent, including the `variables` shape, is in the [Campaigns API reference](/api/campaigns#create-campaign).
+Click **Send Campaign Now** or **Schedule Campaign** and it appears in the list. The programmatic equivalent, including the `variables` shape, is in the [Campaigns API reference](/api/campaigns#create-campaign).
 
-::: tip Cookie auth only
-Campaigns mutate workspace state and require role-based capabilities (`campaigns.write`). Each dashboard role maps to a set of capabilities — see [Members & roles](./members#roles--capabilities) for the matrix; only roles holding `campaigns.write` can create or edit campaigns. API keys, which are project-scoped and identity-less, can't call these endpoints — you'll get `401`. Schedule from the dashboard, or call the endpoints from your own UI built on the same cookie-session login.
+::: tip Permissions & scopes
+Creating, editing, or deleting campaigns requires either a dashboard user role with the `campaigns.write` capability ([Members & roles](./members#roles-capabilities)) or a scoped API key holding `campaigns:write` (`campaigns:read` for listing). See [Authentication → Scopes](/api/authentication#scopes-and-endpoints-that-accept-api-keys).
 :::
 
 ## List Campaigns
 
-The **Campaigns** tab shows every campaign in the project, ordered by scheduled time, with their current status and live `sent_count` / `failed_count`. The same data is exposed at `GET /api/v1/projects/{id}/campaigns` — see the [API reference](/api/campaigns#list-campaigns).
+The **Campaigns** tab shows every campaign in the project, ordered newest-first by creation time, with their current status and live `sent_count` / `failed_count`. The same data is exposed at `GET /api/v1/projects/{id}/campaigns` — see the [API reference](/api/campaigns#list-campaigns).
 
 ## Edit or delete a campaign
 
 Each row in the **Campaigns** tab has:
 
 - **Edit** — only available while the campaign is still `scheduled`. Use it to change the template, subject, variables or scheduled time before it fires. Once it moves to `sending`, `sent` or `failed`, editing is closed.
-- **Delete** — available in **any** status. Deleting a `scheduled` campaign cancels it before it sends; deleting a `sent`/`failed` one just removes it from the list (it doesn't unsend anything). A confirmation dialog spells out what will happen for the current status.
+- **Delete** — available for `scheduled`, `sent`, and `failed` campaigns (hidden while `sending`, and blocked on the API with `409 Conflict`). Deleting a `scheduled` campaign cancels it before it sends; deleting a `sent`/`failed` one removes the historical record (it doesn't unsend anything). A confirmation dialog spells out what will happen for the current status.
 
 ## How the Worker Operates
 
@@ -65,7 +65,7 @@ The campaign worker runs as part of the SendDock backend process. It polls every
 
 While the campaign is in `sending`, its `sent_count` and `failed_count` shown in the dashboard reflect the **live progress** of the underlying broadcast (read directly from the linked broadcast row each request). You will see the numbers climb in real time as the queue drains, not jump from 0 to total at the end.
 
-If the backend process is killed mid-broadcast, the campaign stays in `sending`, jobs that were `sending` get reset to `retry` on the next startup, and sending resumes from where it left off — no recipient is sent to twice and no recipient is silently dropped. See the **How a broadcast actually runs** section in [Sending emails](/guide/sending#how-a-broadcast-actually-runs) for queue mechanics and retry behavior.
+If the backend process is killed mid-broadcast, the campaign stays in `sending`; once a claimed job's 5-minute lease expires, startup recovery resets those `sending` jobs to `retry` and sending resumes from where it left off — no recipient is sent to twice and no recipient is silently dropped. See the **How a broadcast actually runs** section in [Sending emails](/guide/sending#how-a-broadcast-actually-runs) for queue mechanics and retry behavior.
 
 No additional configuration is needed -- the worker starts automatically with the backend.
 

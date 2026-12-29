@@ -9,6 +9,7 @@ interface SetupStatus {
   deployment_mode: string
   public_url: string
   session_idle_timeout_minutes: number
+  template_library_enabled?: boolean
 }
 
 const router = createRouter({
@@ -23,6 +24,16 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('@/views/login/LoginView.vue'),
+    },
+    {
+      path: '/forgot-password',
+      name: 'forgot-password',
+      component: () => import('@/views/login/ForgotPasswordView.vue'),
+    },
+    {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('@/views/login/ResetPasswordView.vue'),
     },
     {
       path: '/register',
@@ -44,6 +55,13 @@ const router = createRouter({
       path: '/workspaces/:id/members',
       name: 'workspace-members',
       component: () => import('@/views/workspace/MembersView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/workspaces/:id/audit-log',
+      name: 'workspace-audit-log',
+      component: () => import('@/views/project/AuditLogSection.vue'),
+      props: { scope: 'workspace' },
       meta: { requiresAuth: true },
     },
     {
@@ -150,6 +168,11 @@ const router = createRouter({
       path: '/',
       redirect: '/dashboard',
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'not-found',
+      component: () => import('@/views/NotFoundView.vue'),
+    },
   ],
 })
 
@@ -164,6 +187,9 @@ router.beforeEach(async (to) => {
       app.publicUrl = status.public_url || ''
       if (status.session_idle_timeout_minutes > 0) {
         app.sessionIdleTimeoutMinutes = status.session_idle_timeout_minutes
+      }
+      if (typeof status.template_library_enabled === 'boolean') {
+        app.templateLibraryEnabled = status.template_library_enabled
       }
     } catch {
       app.setupRequired = false
@@ -205,6 +231,16 @@ router.beforeEach(async (to) => {
 
   if ((to.name === 'login' || to.name === 'register') && auth.isAuthenticated) {
     return { name: 'dashboard' }
+  }
+})
+
+router.afterEach((to) => {
+  if (
+    to.path === '/dashboard' ||
+    to.path.startsWith('/projects/') ||
+    to.path.startsWith('/workspaces/')
+  ) {
+    useAppStore().returnPath = to.fullPath
   }
 })
 

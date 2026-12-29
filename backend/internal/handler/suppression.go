@@ -58,9 +58,13 @@ func (h *SuppressionHandler) verifyOwner(r *http.Request) (uuid.UUID, error) {
 }
 
 func (h *SuppressionHandler) List(w http.ResponseWriter, r *http.Request) {
-	pid, err := h.verifyOwner(r)
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSuppressionsRead)
+	if !ok {
+		return
+	}
+	pid, err := uuid.Parse(projectID)
 	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+		writeJSONError(w, http.StatusBadRequest, "invalid project id")
 		return
 	}
 
@@ -99,7 +103,7 @@ type addSuppressionRequest struct {
 }
 
 func (h *SuppressionHandler) Add(w http.ResponseWriter, r *http.Request) {
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapSuppressionsWrite)
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSuppressionsWrite)
 	if !ok {
 		return
 	}
@@ -135,8 +139,11 @@ func (h *SuppressionHandler) Add(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil && added > 0 {
-		userID := r.Context().Value(auth.UserIDKey).(string)
-		h.Audit.LogFromRequest(r, pid.String(), userID, "suppression.add", "suppression", "", map[string]any{"added": added, "reason": reason})
+		meta := map[string]any{"added": added, "reason": reason}
+		if req.Source != "" {
+			meta["source"] = req.Source
+		}
+		h.Audit.LogFromRequest(r, pid.String(), userID, "suppression.add", "suppression", "", meta)
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -144,7 +151,7 @@ func (h *SuppressionHandler) Add(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SuppressionHandler) Delete(w http.ResponseWriter, r *http.Request) {
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapSuppressionsWrite)
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSuppressionsWrite)
 	if !ok {
 		return
 	}
@@ -164,7 +171,6 @@ func (h *SuppressionHandler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.Audit != nil {
-		userID := r.Context().Value(auth.UserIDKey).(string)
 		h.Audit.LogFromRequest(r, pid.String(), userID, "suppression.delete", "suppression", sid.String(), nil)
 	}
 	w.WriteHeader(http.StatusNoContent)

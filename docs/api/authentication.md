@@ -18,27 +18,47 @@ Pass the key in the `Authorization` header:
 Authorization: Bearer sk_your_api_key
 ```
 
-Keys are project-scoped — the key identifies the project, so the URL `{id}` segment is ignored when API-key auth is used. Create and revoke keys in **Project → Settings → API Keys** or via the [API Keys API](./api-keys).
+Keys are project-scoped — the URL `{id}` segment must match the key's project (a mismatch returns `403`). Create, update scopes, and revoke keys in **Project → Settings → API Keys** or via the [API Keys API](./api-keys).
 
-### Endpoints that accept API keys
+### Scopes and endpoints that accept API keys
 
-| Endpoint | What it does |
+Every API key carries an explicit set of scopes evaluated through the same capability layer as user roles:
+
+| Scope | Unlocks |
 |---|---|
-| `POST /api/v1/projects/{id}/send` | Single transactional send (template or raw HTML). |
-| `POST /api/v1/projects/{id}/send/batch` | Same template, many recipients with per-recipient `data`. |
-| `POST /api/v1/projects/{id}/broadcast` | Send to every active subscriber. |
-| `POST /api/v1/projects/{id}/subscribers/import` | JSON array import with email validation. |
-| `GET /api/v1/projects/{id}/stats` | Read-only summary counts (`total`, `sent`, `failed`, `bounced`, `suppressed`, `opened`). |
+| `send` | `POST /send` |
+| `broadcast` | `POST /send/batch`, `POST /broadcast` |
+| `stats:read` | `GET /stats` |
+| `subscribers:read` | `GET /subscribers`, `GET /tags`, `GET /fields`, `GET /newsletters`, `GET /subscribers/{subscriberId}/newsletters` |
+| `subscribers:write` | `POST /subscribers`, `POST /subscribers/bulk`, `PATCH/DELETE /subscribers/{subscriberId}`, `POST /subscribers/import`, `PUT /subscribers/{subscriberId}/tags`, `POST/PATCH/DELETE /newsletters`, `PUT /subscribers/{subscriberId}/newsletters` |
+| `templates:read` | `GET /templates`, `GET /templates/{templateId}`, `GET /templates/library` |
+| `templates:write` | `POST /templates`, `PUT/DELETE /templates/{templateId}`, `POST /templates/library/{libraryId}/use` |
+| `segments:read` | `GET /segments`, `POST /segments/preview` |
+| `segments:write` | `POST /segments`, `PATCH/DELETE /segments/{segmentId}`, `POST /segments/preview` |
+| `webhooks:read` | `GET /webhooks`, `GET /webhooks/{webhookId}`, `GET /webhooks/{webhookId}/deliveries` |
+| `webhooks:write` | `POST /webhooks`, `PATCH/DELETE /webhooks/{webhookId}` |
+| `campaigns:read` | `GET /campaigns` |
+| `campaigns:write` | `POST /campaigns`, `PATCH/DELETE /campaigns/{campaignId}` |
+| `suppressions:read` | `GET /suppressions` |
+| `suppressions:write` | `POST /suppressions`, `DELETE /suppressions/{suppressionId}` |
 
-Every other endpoint requires cookie auth — see the next section. As a rule of thumb: **anything that mutates project, workspace, template, subscriber, webhook or audit-log state is cookie-only**, because role-based capabilities key off the user identity that an API key doesn't carry. A key can exercise only a fixed allowlist of capabilities — `send.transactional`, `broadcast` and `subscribers.write` — so a capability outside it is refused even on an endpoint mounted for both auth schemes.
+Dashboard presets when creating a key:
+- **Sending only** (default): `send`
+- **Newsletter signup**: `subscribers:write`
+- **Read-only**: `stats:read`, `subscribers:read`, `templates:read`, `segments:read`, `webhooks:read`, `campaigns:read`, `suppressions:read`
+- **Full access**: all 15 scopes
+
+Keys created before v0.9 (or created via API without a `scopes` array) default to `["send", "broadcast", "subscribers:write", "stats:read"]`. Project settings, SMTP/IMAP config, workspace/member management, and API key management remain cookie-only.
 
 ### Errors
 
 | Status | Body | Meaning |
 |---|---|---|
-| `401` | `{"error":"missing or invalid api key"}` | Header missing or malformed, or a key that doesn't match one in the database. |
-| `401` | `{"error":"invalid api key"}` | Key revoked. |
-| `403` | `{"error":"this action is not permitted with an API key"}` | The endpoint requires a capability outside the API key allowlist. |
+| `401` | `{"error":"missing or invalid api key"}` | `Authorization` header missing or does not start with `Bearer sk_`. |
+| `401` | `{"error":"invalid api key"}` | Key does not match an active key in the database (unknown or revoked). |
+| `403` | `{"error":"api key does not match project"}` | Key belongs to a different project than the `{id}` in the URL. |
+| `403` | `{"error":"this key lacks the <scope> scope"}` | Valid key, but missing the required scope for this endpoint. |
+| `401` | `{"error":"missing access token"}` | Calling a cookie-only endpoint (such as project settings or API key management) without a session cookie — API keys are not accepted there. |
 | `403` | `{"error":"your role does not allow this action"}` | Cookie auth, and your role lacks the capability for this endpoint. |
 
 ## Cookie session (dashboard SPA)
@@ -84,15 +104,16 @@ GET /api/v1/me
 
 ```json
 {
-  "user_id": "01H...",
+  "user_id": "550e8400-e29b-41d4-a716-446655440000",
   "email": "you@example.com",
   "name": "Your Name",
   "plan": "pro",
-  "created_at": "2026-01-01T00:00:00Z"
+  "created_at": "2026-01-01T00:00:00Z",
+  "totp_enabled": false
 }
 ```
 
-`plan` is `"free"`, `"pro"` or `"team"` for self-host (from the license activated under **Instance → License**); on cloud it's `"free"`, `"starter"`, `"growth"` or `"scale"`.
+`plan` returns the user's Cloud plan (`"free"`, `"starter"`, `"growth"`, or `"scale"`) and stays `"free"` on self-hosted installs. To read the active self-hosted Pro/Team license tier (`"free"`, `"pro"`, or `"team"`), query `GET /api/v1/license/status`.
 
 ### Change password
 
@@ -110,6 +131,49 @@ POST /api/v1/me/password
 Verifies `current_password` with bcrypt, then validates `new_password` against the registration rules: min 8 chars, at least one uppercase, one digit, one special character. Returns `200` on success, `400` on weak new password, `401` on bad current password.
 
 Changing the password revokes every outstanding refresh token, so all other sessions are logged out and their refresh attempts fail. The current access token keeps working until it expires (up to 15 minutes).
+
+### Password reset
+
+Check whether email password recovery is enabled on this instance:
+
+```
+GET /api/v1/auth/password-reset/status
+```
+
+Returns `{"enabled": true}` when a system mailer (`SYSTEM_SMTP_HOST` + `SYSTEM_SMTP_FROM`, or the hosted Cloud mailer) is configured.
+
+Request a single-use 30-minute reset link (rate-limited to 5 requests per email per 15 minutes → `429`; returns `503` if email password reset is not configured on the instance; otherwise always returns `200` regardless of whether the email exists):
+
+```
+POST /api/v1/auth/forgot-password
+```
+
+```json
+{
+  "email": "you@example.com"
+}
+```
+
+Response (`200`):
+
+```json
+{
+  "message": "If an account exists for that email, a password reset link has been sent."
+}
+```
+
+Complete the reset with the token from the email link (validates password rules, revokes all existing refresh tokens; returns `200` with `{"message":"password updated"}`, or `400` on invalid/expired token or weak password):
+
+```
+POST /api/v1/auth/reset-password
+```
+
+```json
+{
+  "token": "...",
+  "new_password": "..."
+}
+```
 
 ## Two-factor authentication
 
@@ -131,7 +195,7 @@ No body. Response:
 }
 ```
 
-Recovery codes are returned here and on [Regenerate recovery codes](#regenerate-recovery-codes) — the dashboard stores them client-side, so persist them yourself or regenerate a fresh set later.
+Recovery codes are shown once here and on [Regenerate recovery codes](#regenerate-recovery-codes) — the dashboard only keeps them in the modal while it is open (never persisted client-side), so store them safely or regenerate a fresh set later.
 
 ### Confirm setup
 
@@ -274,7 +338,13 @@ GET /api/v1/setup/status
 ```
 
 ```json
-{ "setup_required": true, "deployment_mode": "self-hosted" }
+{
+  "setup_required": true,
+  "deployment_mode": "self-hosted",
+  "public_url": "",
+  "session_idle_timeout_minutes": 120,
+  "template_library_enabled": true
+}
 ```
 
 `setup_required` flips to `false` once at least one user exists.
@@ -289,8 +359,45 @@ POST /api/v1/setup
 {
   "name": "Admin",
   "email": "admin@example.com",
-  "password": "yourpassword"
+  "password": "yourpassword",
+  "public_url": "https://mail.example.com"
 }
 ```
 
-Returns `201 Created` with `{"message":"setup complete"}` and sets login cookies in the same response. Calling this when users already exist returns `403 Forbidden` with `{"error":"setup already completed"}`.
+`public_url` is optional; when provided, it is saved to instance settings immediately. Returns `201 Created` with `{"message":"setup complete"}` and sets login cookies in the same response. Calling this when users already exist returns `403 Forbidden` with `{"error":"setup already completed"}`.
+
+## Instance settings (self-hosted)
+
+Mounted only when `CLOUD` is unset/false. Cookie auth only; requires the caller to be a workspace `owner`.
+
+### Get instance settings
+
+```
+GET /api/v1/instance/settings
+```
+
+```json
+{
+  "public_url": "https://mail.example.com",
+  "session_idle_timeout_minutes": 120,
+  "allow_private_destinations": false
+}
+```
+
+### Update instance settings
+
+```
+PATCH /api/v1/instance/settings
+```
+
+All fields are optional; omitted fields keep their current values:
+
+```json
+{
+  "public_url": "https://mail.example.com",
+  "session_idle_timeout_minutes": 60,
+  "allow_private_destinations": false
+}
+```
+
+`session_idle_timeout_minutes` must be between `5` and `1440`. Changes apply immediately without restarting and write an `instance.settings.updated` audit entry (plus `instance.private_destinations.toggled` when `allow_private_destinations` changes).

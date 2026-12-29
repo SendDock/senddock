@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/response"
@@ -35,6 +36,7 @@ type createSubscriberRequest struct {
 }
 
 type updateSubscriberRequest struct {
+	Name   *string        `json:"name"`
 	Status *string        `json:"status"`
 	Fields map[string]any `json:"fields"`
 }
@@ -75,8 +77,12 @@ func (h *SubscriberHandler) Import(w http.ResponseWriter, r *http.Request) {
 
 	result, err := h.subscriberService.BulkImport(r.Context(), projectID, subscribers, opts)
 	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusInternalServerError)
+		w.WriteHeader(status)
 		json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 		return
 	}
@@ -99,10 +105,23 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Email = strings.TrimSpace(req.Email)
 	if req.Email == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "email is required"})
+		return
+	}
+	if !isValidEmail(req.Email) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "valid email is required"})
+		return
+	}
+	if req.Status != "" && req.Status != "active" && req.Status != "pending" && req.Status != "unsubscribed" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
 		return
 	}
 
@@ -111,6 +130,11 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if errors.Is(err, service.ErrFieldValidation) {
 			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			w.WriteHeader(http.StatusPaymentRequired)
 			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 			return
 		}
@@ -125,11 +149,8 @@ func (h *SubscriberHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -183,10 +204,17 @@ func (h *SubscriberHandler) UpdateStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	if req.Status == nil && req.Fields == nil {
+	if req.Name == nil && req.Status == nil && req.Fields == nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "nothing to update"})
+		return
+	}
+
+	if req.Status != nil && *req.Status != "active" && *req.Status != "unsubscribed" && *req.Status != "pending" {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
 		return
 	}
 
@@ -208,13 +236,17 @@ func (h *SubscriberHandler) UpdateStatus(w http.ResponseWriter, r *http.Request)
 		}
 	}
 
-	if req.Status != nil {
-		if *req.Status != "active" && *req.Status != "unsubscribed" && *req.Status != "pending" {
+	if req.Name != nil {
+		subscriber, err = h.subscriberService.UpdateName(r.Context(), subscriberID, projectID, *req.Name)
+		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(errorResponse{Error: "status must be active, pending, or unsubscribed"})
+			w.WriteHeader(http.StatusNotFound)
+			json.NewEncoder(w).Encode(errorResponse{Error: "subscriber not found"})
 			return
 		}
+	}
+
+	if req.Status != nil {
 		subscriber, err = h.subscriberService.UpdateStatus(r.Context(), subscriberID, projectID, *req.Status)
 		if err != nil {
 			w.Header().Set("Content-Type", "application/json")
@@ -288,11 +320,8 @@ func (h *SubscriberHandler) SetTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) ListTags(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -309,7 +338,7 @@ func (h *SubscriberHandler) ListTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *SubscriberHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapSubscribersWrite)
 	if !ok {
 		return
 	}
@@ -388,7 +417,6 @@ func (h *SubscriberHandler) BulkAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		userID := r.Context().Value(auth.UserIDKey).(string)
 		action := "subscriber.bulk_" + req.Action
 		meta := map[string]any{"count": len(req.SubscriberIDs)}
 		if req.Action == "update_status" {

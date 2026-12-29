@@ -71,23 +71,42 @@ func PlainText(s string) string {
 	return plain.Sanitize(s)
 }
 
-var styleBlockRe = regexp.MustCompile(`(?is)<style\b[^>]*>.*?</style>`)
+var (
+	styleBlockRe   = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
+	unsafeCSSRe    = regexp.MustCompile(`(?i)(javascript\s*:|vbscript\s*:|expression\s*\(|@import\b|behavior\s*:|-moz-binding\s*:)`)
+)
+
+func sanitizeCSSBlock(css string) string {
+	cleaned := strings.ReplaceAll(css, "<", "")
+	for {
+		next := unsafeCSSRe.ReplaceAllString(cleaned, "")
+		if next == cleaned {
+			break
+		}
+		cleaned = next
+	}
+	return "<style>" + cleaned + "</style>"
+}
 
 func SanitizePage(s string) string {
 	_, _, page := policies()
 
-	// bluemonday always drops <style> content (it treats it as an unsafe
-	// raw-text element), but a branded page template may carry a stylesheet.
-	// Extract the blocks, sanitize the rest, then re-insert them untouched.
-	styles := styleBlockRe.FindAllString(s, -1)
+	matches := styleBlockRe.FindAllStringSubmatch(s, -1)
 	stripped := styleBlockRe.ReplaceAllString(s, "")
 	out := page.Sanitize(stripped)
 
-	if len(styles) == 0 {
+	if len(matches) == 0 {
 		return out
 	}
 
-	head := strings.Join(styles, "\n")
+	safeStyles := make([]string, 0, len(matches))
+	for _, m := range matches {
+		if len(m) > 1 {
+			safeStyles = append(safeStyles, sanitizeCSSBlock(m[1]))
+		}
+	}
+
+	head := strings.Join(safeStyles, "\n")
 	if idx := strings.Index(strings.ToLower(out), "</head>"); idx != -1 {
 		return out[:idx] + head + out[idx:]
 	}

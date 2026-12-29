@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/metrics"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/google/uuid"
 )
 
@@ -39,12 +41,22 @@ var backoff = []time.Duration{
 type Service struct {
 	queries *db.Queries
 	client  *http.Client
+	guard   *netguard.Policy
 }
 
 func NewService(queries *db.Queries) *Service {
 	return &Service{
 		queries: queries,
 		client:  &http.Client{Timeout: httpTimeout},
+	}
+}
+
+func (s *Service) SetGuard(guard *netguard.Policy) {
+	s.guard = guard
+	if guard != nil {
+		s.client = guard.NewHTTPClient(httpTimeout)
+	} else {
+		s.client = &http.Client{Timeout: httpTimeout}
 	}
 }
 
@@ -154,6 +166,12 @@ func (s *Service) deliver(ctx context.Context, delivery db.WebhookDelivery) {
 		return
 	}
 
+	if sendErr != nil && isBlockedDestinationError(sendErr) {
+		slog.Warn("webhooks: delivery blocked", "project_id", hook.ProjectID, "webhook_id", hook.ID, "error", sendErr)
+		s.markFailed(ctx, delivery.ID, 0, sendErr.Error())
+		return
+	}
+
 	errMsg := "non-2xx response"
 	if sendErr != nil {
 		errMsg = sendErr.Error()
@@ -189,7 +207,19 @@ func (s *Service) markFailed(ctx context.Context, id uuid.UUID, statusCode int, 
 	})
 }
 
+func isBlockedDestinationError(err error) bool {
+	return errors.Is(err, netguard.ErrPrivateDestination) ||
+		errors.Is(err, netguard.ErrDisallowedPort) ||
+		errors.Is(err, netguard.ErrEmbeddedCredentials)
+}
+
 func (s *Service) send(ctx context.Context, hook db.Webhook, body []byte) (int, error) {
+	if s.guard != nil {
+		if err := s.guard.ValidateWebhookURL(ctx, hook.Url); err != nil {
+			return 0, err
+		}
+	}
+
 	timestamp := time.Now().Unix()
 	mac := hmac.New(sha256.New, []byte(hook.Secret))
 	fmt.Fprintf(mac, "%d.", timestamp)

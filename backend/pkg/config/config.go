@@ -11,14 +11,23 @@ type Config struct {
 	Port               string
 	DatabaseUrl        string
 	RedisUrl           string
-	JWTSecret          string
-	FrontendURL        string
+	JWTSecret           string
+	JWTSecretPrevious   string
+	EncryptionKey       string
+	EncryptionKeys      string
+	FrontendURL         string
 	PublicURL          string
 	IsCloud            bool
 	RateLimitPerMinute int64
 	WatchtowerURL      string
-	WatchtowerToken    string
-	TemplateLibraryURL string
+	WatchtowerToken     string
+	TemplateLibraryURL  string
+	WebhookAllowedPorts string
+	SystemSMTPHost      string
+	SystemSMTPPort      int
+	SystemSMTPUser      string
+	SystemSMTPPassword  string
+	SystemSMTPFrom      string
 }
 
 func Load() Config {
@@ -26,22 +35,28 @@ func Load() Config {
 	publicURL := strings.TrimRight(getEnv("PUBLIC_URL", ""), "/")
 
 	isCloud := resolveCloud()
-	if !isCloud && strings.HasPrefix(publicURL, "http://localhost") {
-		slog.Warn("the public URL points at localhost; unsubscribe and tracking links in outgoing emails will not work outside this machine. Set it under Instance in the dashboard.")
-	}
 
 	return Config{
 		Port:               getEnv("PORT", "8080"),
 		DatabaseUrl:        getEnv("DATABASE_URL", ""),
 		RedisUrl:           getEnv("REDIS_URL", ""),
-		JWTSecret:          getEnv("JWT_SECRET", ""),
-		FrontendURL:        frontendURL,
+		JWTSecret:           getEnv("JWT_SECRET", ""),
+		JWTSecretPrevious:   strings.TrimSpace(getEnv("JWT_SECRET_PREVIOUS", "")),
+		EncryptionKey:       strings.TrimSpace(getEnv("ENCRYPTION_KEY", "")),
+		EncryptionKeys:      strings.TrimSpace(getEnv("ENCRYPTION_KEYS", "")),
+		FrontendURL:         frontendURL,
 		PublicURL:          publicURL,
 		IsCloud:            isCloud,
 		RateLimitPerMinute: getEnvInt64("RATE_LIMIT_PER_MINUTE", 600),
 		WatchtowerURL:      strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_URL", "")),
-		WatchtowerToken:    strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
-		TemplateLibraryURL: strings.TrimSpace(getEnv("TEMPLATE_LIBRARY_URL", "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json")),
+		WatchtowerToken:     strings.TrimSpace(getEnv("SENDDOCK_WATCHTOWER_TOKEN", "")),
+		TemplateLibraryURL:  resolveTemplateLibraryURL(),
+		WebhookAllowedPorts: strings.TrimSpace(getEnv("WEBHOOK_ALLOWED_PORTS", "80,443")),
+		SystemSMTPHost:      strings.TrimSpace(getEnv("SYSTEM_SMTP_HOST", "")),
+		SystemSMTPPort:      int(getEnvInt64("SYSTEM_SMTP_PORT", 587)),
+		SystemSMTPUser:      strings.TrimSpace(getEnv("SYSTEM_SMTP_USER", "")),
+		SystemSMTPPassword:  getEnv("SYSTEM_SMTP_PASSWORD", ""),
+		SystemSMTPFrom:      strings.TrimSpace(getEnv("SYSTEM_SMTP_FROM", "")),
 	}
 }
 
@@ -74,13 +89,21 @@ func resolveCloud() bool {
 	case "true", "1", "yes":
 		return true
 	}
-
-	if strings.EqualFold(strings.TrimSpace(os.Getenv("DEPLOYMENT_MODE")), "cloud") {
-		slog.Warn("DEPRECATION: DEPLOYMENT_MODE=cloud has been replaced by CLOUD=true and will stop being read in v0.9.")
-		return true
-	}
-
 	return false
+}
+
+func resolveTemplateLibraryURL() string {
+	const defaultURL = "https://raw.githubusercontent.com/SendDock/senddock-templates/main/index.json"
+	raw, ok := os.LookupEnv("TEMPLATE_LIBRARY_URL")
+	if !ok {
+		return defaultURL
+	}
+	trimmed := strings.TrimSpace(raw)
+	switch strings.ToLower(trimmed) {
+	case "", "off", "disabled", "false":
+		return ""
+	}
+	return trimmed
 }
 
 func getEnv(key, fallback string) string {

@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -29,13 +30,16 @@ type LoginLimiter interface {
 const (
 	maxLoginAttempts = 10
 	max2FAAttempts   = 10
+	maxResetAttempts = 5
 	lockoutWindow    = 15 * time.Minute
 )
 
 type AuthHandler struct {
-	authService *service.AuthService
-	deviceGate  DeviceGate
-	limiter     LoginLimiter
+	authService    *service.AuthService
+	deviceGate     DeviceGate
+	limiter        LoginLimiter
+	resetMailer    service.PasswordResetMailer
+	resetOriginFn  func() string
 }
 
 func NewAuthHandler(authService *service.AuthService) *AuthHandler {
@@ -48,6 +52,11 @@ func (h *AuthHandler) SetDeviceGate(g DeviceGate) {
 
 func (h *AuthHandler) SetLoginLimiter(l LoginLimiter) {
 	h.limiter = l
+}
+
+func (h *AuthHandler) SetPasswordReset(mailer service.PasswordResetMailer, originFn func() string) {
+	h.resetMailer = mailer
+	h.resetOriginFn = originFn
 }
 
 func (h *AuthHandler) locked(ctx context.Context, key string, max int64) bool {
@@ -253,7 +262,14 @@ func (h *AuthHandler) VerifyTwoFactor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	failKey := lockoutKey("2fa_fail:", req.TwoFactorToken)
+	uid, err := h.authService.ParseTwoFactorToken(req.TwoFactorToken)
+	if err != nil {
+		w.WriteHeader(http.StatusUnauthorized)
+		json.NewEncoder(w).Encode(errorResponse{Error: "2fa challenge expired — sign in again"})
+		return
+	}
+
+	failKey := lockoutKey("2fa_fail:", uid.String())
 	if h.locked(r.Context(), failKey, max2FAAttempts) {
 		w.WriteHeader(http.StatusTooManyRequests)
 		json.NewEncoder(w).Encode(errorResponse{Error: "too many failed attempts, sign in again"})
@@ -318,4 +334,86 @@ func (h *AuthHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(map[string]string{"message": "logged out"})
+}
+
+func (h *AuthHandler) PasswordResetStatus(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"enabled": h.resetMailer != nil})
+}
+
+type forgotPasswordRequest struct {
+	Email string `json:"email"`
+}
+
+func (h *AuthHandler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
+	if h.resetMailer == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "email password reset is not configured on this instance")
+		return
+	}
+
+	var req forgotPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" || !strings.Contains(email, "@") {
+		writeJSONError(w, http.StatusBadRequest, "valid email is required")
+		return
+	}
+
+	key := lockoutKey("pw_reset:", email)
+	if h.locked(r.Context(), key, maxResetAttempts) {
+		writeJSONError(w, http.StatusTooManyRequests, "too many reset requests, please try again later")
+		return
+	}
+	h.recordFailure(r.Context(), key)
+
+	rawToken, found, err := h.authService.RequestPasswordReset(r.Context(), email)
+	if err != nil {
+		slog.Error("password reset token generation failed", "error", err)
+		writeJSONError(w, http.StatusInternalServerError, "could not process password reset")
+		return
+	}
+	if found && rawToken != "" {
+		origin := ""
+		if h.resetOriginFn != nil {
+			origin = strings.TrimRight(h.resetOriginFn(), "/")
+		}
+		resetURL := origin + "/reset-password?token=" + rawToken
+		if err := h.resetMailer.SendPasswordReset(r.Context(), email, resetURL); err != nil {
+			slog.Error("password reset email send failed", "error", err)
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{
+		"message": "If an account exists for that email, a password reset link has been sent.",
+	})
+}
+
+type resetPasswordRequest struct {
+	Token       string `json:"token"`
+	NewPassword string `json:"new_password"`
+}
+
+func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
+	var req resetPasswordRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid request body")
+		return
+	}
+	if strings.TrimSpace(req.Token) == "" || req.NewPassword == "" {
+		writeJSONError(w, http.StatusBadRequest, "token and new_password are required")
+		return
+	}
+
+	if err := h.authService.ResetPasswordWithToken(r.Context(), req.Token, req.NewPassword); err != nil {
+		if errors.Is(err, service.ErrInvalidResetToken) {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"message": "password updated"})
 }

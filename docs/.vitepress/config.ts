@@ -3,8 +3,9 @@ import { defineConfig } from 'vitepress'
 export default defineConfig({
   title: 'SendDock',
   description: 'Open-source email marketing platform',
+  appearance: 'dark',
   cleanUrls: true,
-  srcExclude: ['**/internal/**', 'internal/**'],
+  srcExclude: ['**/internal/**', 'internal/**', 'public/**'],
   sitemap: {
     hostname: 'https://docs.senddock.dev',
   },
@@ -44,6 +45,8 @@ export default defineConfig({
           items: [
             { text: 'Installation', link: '/self-hosting/installation' },
             { text: 'Configuration', link: '/self-hosting/configuration' },
+            { text: 'Rotating Secrets', link: '/self-hosting/rotating-secrets' },
+            { text: 'CLI (senddock-cli)', link: '/self-hosting/cli' },
             { text: 'Updating', link: '/self-hosting/updating' },
             { text: 'Backups & Recovery', link: '/self-hosting/backups' },
             { text: 'Monitoring', link: '/self-hosting/monitoring' },
@@ -105,6 +108,7 @@ export default defineConfig({
           items: [
             { text: 'Authentication', link: '/api/authentication' },
             { text: 'TypeScript SDK', link: '/api/sdk' },
+            { text: 'Python SDK', link: '/api/sdk-python' },
             { text: 'Code examples', link: '/api/code-examples' },
             { text: 'Workspaces', link: '/api/workspaces' },
             { text: 'Projects', link: '/api/projects' },

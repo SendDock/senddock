@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -54,12 +55,12 @@ func (h *CampaignHandler) verifyProjectOwner(r *http.Request) (string, error) {
 }
 
 func (h *CampaignHandler) Create(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePublicURL(w) {
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
+	if !ok {
 		return
 	}
 
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
-	if !ok {
+	if !h.requirePublicURL(w) {
 		return
 	}
 
@@ -111,11 +112,8 @@ func (h *CampaignHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CampaignHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyProjectOwner(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeCampaignsRead)
+	if !ok {
 		return
 	}
 
@@ -142,8 +140,13 @@ func (h *CampaignHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	err := h.campaignService.Delete(r.Context(), campaignID, projectID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		if errors.Is(err, service.ErrCampaignSending) {
+			w.WriteHeader(http.StatusConflict)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "campaign not found or already sent"})
+		json.NewEncoder(w).Encode(errorResponse{Error: "campaign not found"})
 		return
 	}
 
@@ -151,12 +154,12 @@ func (h *CampaignHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *CampaignHandler) Update(w http.ResponseWriter, r *http.Request) {
-	if !h.requirePublicURL(w) {
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
+	if !ok {
 		return
 	}
 
-	projectID, _, ok := requireCap(w, r, h.projectService, service.CapCampaignsWrite)
-	if !ok {
+	if !h.requirePublicURL(w) {
 		return
 	}
 

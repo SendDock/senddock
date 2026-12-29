@@ -2,8 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"strings"
 
+	"github.com/senddock/senddock/internal/db"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/pkg/auth"
@@ -12,6 +16,7 @@ import (
 type ProjectHandler struct {
 	projectService *service.ProjectService
 	Audit          *service.AuditService
+	Guard          *netguard.Policy
 }
 
 func NewProjectHandler(projectService *service.ProjectService) *ProjectHandler {
@@ -35,6 +40,7 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -52,8 +58,10 @@ func (h *ProjectHandler) Create(w http.ResponseWriter, r *http.Request) {
 	project, err := h.projectService.Create(r.Context(), userID, req.WorkspaceID, req.Name, req.Description)
 	if err != nil {
 		status := http.StatusInternalServerError
-		if err == service.ErrWorkspaceForbidden {
+		if errors.Is(err, service.ErrWorkspaceForbidden) || errors.Is(err, service.ErrCapabilityForbidden) {
 			status = http.StatusForbidden
+		} else if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
@@ -76,8 +84,10 @@ type updateProjectRequest struct {
 }
 
 func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(auth.UserIDKey).(string)
-	projectID := r.PathValue("id")
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
+		return
+	}
 
 	var req updateProjectRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -87,6 +97,7 @@ func (h *ProjectHandler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -199,16 +210,36 @@ func (h *ProjectHandler) UpdateSMTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.SmtpHost == "" || req.SmtpPort == 0 || req.SmtpUser == "" || req.SmtpPassword == "" {
+	if req.SmtpHost == "" || req.SmtpPort == 0 || req.SmtpUser == "" {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(errorResponse{Error: "smtp_host, smtp_port, smtp_user, and smtp_password are required"})
+		json.NewEncoder(w).Encode(errorResponse{Error: "smtp_host, smtp_port, and smtp_user are required"})
 		return
+	}
+	if req.SmtpPort < 1 || req.SmtpPort > 65535 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "smtp_port must be between 1 and 65535"})
+		return
+	}
+
+	if h.Guard != nil {
+		if _, err := h.Guard.ValidateHost(r.Context(), req.SmtpHost); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 	}
 
 	project, err := h.projectService.UpdateSMTP(r.Context(), projectID, userID, req.SmtpHost, req.SmtpPort, req.SmtpUser, req.SmtpPassword, req.FromName, req.FromEmail, req.SmtpAllowInsecureTls)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		if errors.Is(err, service.ErrSMTPPasswordRequired) {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 		return
@@ -231,19 +262,11 @@ type updateBounceIMAPRequest struct {
 	Enabled  bool   `json:"enabled"`
 }
 
-func (h *ProjectHandler) GetBounceIMAP(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(auth.UserIDKey).(string)
-	projectID := r.PathValue("id")
-	project, err := h.projectService.GetByID(r.Context(), projectID, userID)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
-		return
-	}
+func bounceIMAPResponse(project db.Project) map[string]any {
 	out := map[string]any{
-		"enabled": project.BounceImapEnabled,
-		"folder":  project.BounceImapFolder,
+		"enabled":      project.BounceImapEnabled,
+		"folder":       project.BounceImapFolder,
+		"password_set": project.BounceImapPasswordEncrypted.Valid && project.BounceImapPasswordEncrypted.String != "",
 	}
 	if project.BounceImapHost.Valid {
 		out["host"] = project.BounceImapHost.String
@@ -254,9 +277,21 @@ func (h *ProjectHandler) GetBounceIMAP(w http.ResponseWriter, r *http.Request) {
 	if project.BounceImapUser.Valid {
 		out["user"] = project.BounceImapUser.String
 	}
-	out["password_set"] = project.BounceImapPasswordEncrypted.Valid && project.BounceImapPasswordEncrypted.String != ""
+	return out
+}
+
+func (h *ProjectHandler) GetBounceIMAP(w http.ResponseWriter, r *http.Request) {
+	userID := r.Context().Value(auth.UserIDKey).(string)
+	projectID := r.PathValue("id")
+	project, err := h.projectService.GetByID(r.Context(), projectID, userID)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(out)
+	json.NewEncoder(w).Encode(bounceIMAPResponse(project))
 }
 
 func (h *ProjectHandler) UpdateBounceIMAP(w http.ResponseWriter, r *http.Request) {
@@ -278,15 +313,34 @@ func (h *ProjectHandler) UpdateBounceIMAP(w http.ResponseWriter, r *http.Request
 	if req.Port == 0 {
 		req.Port = 993
 	}
+	if req.Port < 1 || req.Port > 65535 {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		json.NewEncoder(w).Encode(errorResponse{Error: "port must be between 1 and 65535"})
+		return
+	}
 	if req.Enabled && (req.Host == "" || req.User == "") {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(errorResponse{Error: "host and user are required to enable IMAP"})
 		return
 	}
+	if h.Guard != nil && (req.Enabled || req.Host != "") {
+		if _, err := h.Guard.ValidateHost(r.Context(), req.Host); err != nil {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
+	}
 	project, err := h.projectService.UpdateBounceIMAP(r.Context(), projectID, userID, req.Host, req.Port, req.User, req.Password, req.Folder, req.Enabled)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
+		if errors.Is(err, service.ErrBounceIMAPPasswordRequired) {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
 		return
@@ -295,12 +349,14 @@ func (h *ProjectHandler) UpdateBounceIMAP(w http.ResponseWriter, r *http.Request
 		h.Audit.LogFromRequest(r, projectID, userID, "bounce_imap.update", "project", projectID, map[string]any{"host": req.Host, "user": req.User, "enabled": req.Enabled})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{"enabled": project.BounceImapEnabled})
+	json.NewEncoder(w).Encode(bounceIMAPResponse(project))
 }
 
 func (h *ProjectHandler) GetBounceWebhook(w http.ResponseWriter, r *http.Request) {
-	userID := r.Context().Value(auth.UserIDKey).(string)
-	projectID := r.PathValue("id")
+	projectID, userID, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
+		return
+	}
 	project, err := h.projectService.GetByID(r.Context(), projectID, userID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")

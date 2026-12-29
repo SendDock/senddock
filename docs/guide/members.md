@@ -21,14 +21,15 @@ Four assignable roles, with a fixed capability matrix:
 | Broadcast / batch send / campaigns | ✓ | ✓ | — | — |
 | Manage suppressions | ✓ | ✓ | — | — |
 | Manage webhooks | ✓ | ✓ | — | — |
-| Read templates, subscribers, logs, analytics, audit log | ✓ | ✓ | ✓ | ✓ |
+| Save / edit / delete Pro reports | ✓ | ✓ | — | — |
+| Read templates, subscribers, logs, analytics, reports, audit log | ✓ | ✓ | ✓ | ✓ |
 
 A few notes:
 
 - **Developer** is the role for the rest of your team's services. They can call `/send` from a backend job for password resets and one-off transactional emails, but they can't broadcast to your subscriber list, edit your branded templates, or rotate API keys.
 - **Viewer** is read-only — useful for support staff who need to look up an email log or analytics chart without any risk of writing.
 - **Three ways to send.** `POST /send` targets one explicit recipient (or one subscriber); `POST /send/batch` targets several explicit recipients in a single request (up to 500) with no unsubscribe link; `POST /broadcast` targets your saved subscriber list — optionally narrowed to a segment or newsletter — and injects unsubscribe links. Owners and Admins run all three; Developers can call only `/send`.
-- **API keys are project-scoped, not user-scoped.** Anyone with a key has full access on the five endpoints that accept keys: `/send`, `/send/batch`, `/broadcast`, `/subscribers/import`, `/stats`. Roles only constrain cookie-auth users (the dashboard), so carve up backend access by which API keys you hand out — not by which role you give a teammate.
+- **API keys are project-scoped and permission-scoped, not user-scoped.** Each key carries explicit scopes (`send`, `broadcast`, `stats:read`, `subscribers:read`/`write`, `templates:read`/`write`, `segments:read`/`write`, `webhooks:read`/`write`, `campaigns:read`/`write`, `suppressions:read`/`write`) checked through the same capability layer as user roles. Project settings, SMTP/IMAP config, API key management, and workspace operations remain cookie-only. See [API Keys](./api-keys).
 - The system always guarantees at least one owner — the last owner cannot be removed or demoted.
 
 ## Adding members

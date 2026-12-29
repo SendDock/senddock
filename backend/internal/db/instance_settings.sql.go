@@ -20,7 +20,7 @@ func (q *Queries) EnsureInstanceSettingsRow(ctx context.Context) error {
 }
 
 const getInstanceSettings = `-- name: GetInstanceSettings :one
-SELECT id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted FROM instance_settings WHERE id = true
+SELECT id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted, allow_private_destinations FROM instance_settings WHERE id = true
 `
 
 func (q *Queries) GetInstanceSettings(ctx context.Context) (InstanceSetting, error) {
@@ -32,6 +32,7 @@ func (q *Queries) GetInstanceSettings(ctx context.Context) (InstanceSetting, err
 		&i.SessionIdleTimeoutMinutes,
 		&i.UpdatedAt,
 		&i.LicenseKeyEncrypted,
+		&i.AllowPrivateDestinations,
 	)
 	return i, err
 }
@@ -41,7 +42,7 @@ UPDATE instance_settings SET
     license_key_encrypted = $1,
     updated_at = NOW()
 WHERE id = true
-RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted
+RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted, allow_private_destinations
 `
 
 func (q *Queries) SetInstanceLicenseKey(ctx context.Context, licenseKeyEncrypted string) (InstanceSetting, error) {
@@ -53,6 +54,7 @@ func (q *Queries) SetInstanceLicenseKey(ctx context.Context, licenseKeyEncrypted
 		&i.SessionIdleTimeoutMinutes,
 		&i.UpdatedAt,
 		&i.LicenseKeyEncrypted,
+		&i.AllowPrivateDestinations,
 	)
 	return i, err
 }
@@ -62,7 +64,7 @@ UPDATE instance_settings SET
     public_url = $1,
     updated_at = NOW()
 WHERE id = true
-RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted
+RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted, allow_private_destinations
 `
 
 func (q *Queries) SetInstancePublicURL(ctx context.Context, publicUrl string) (InstanceSetting, error) {
@@ -74,6 +76,7 @@ func (q *Queries) SetInstancePublicURL(ctx context.Context, publicUrl string) (I
 		&i.SessionIdleTimeoutMinutes,
 		&i.UpdatedAt,
 		&i.LicenseKeyEncrypted,
+		&i.AllowPrivateDestinations,
 	)
 	return i, err
 }
@@ -82,18 +85,20 @@ const updateInstanceSettings = `-- name: UpdateInstanceSettings :one
 UPDATE instance_settings SET
     public_url = $1,
     session_idle_timeout_minutes = $2,
+    allow_private_destinations = $3,
     updated_at = NOW()
 WHERE id = true
-RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted
+RETURNING id, public_url, session_idle_timeout_minutes, updated_at, license_key_encrypted, allow_private_destinations
 `
 
 type UpdateInstanceSettingsParams struct {
 	PublicUrl                 string
 	SessionIdleTimeoutMinutes int32
+	AllowPrivateDestinations  bool
 }
 
 func (q *Queries) UpdateInstanceSettings(ctx context.Context, arg UpdateInstanceSettingsParams) (InstanceSetting, error) {
-	row := q.db.QueryRowContext(ctx, updateInstanceSettings, arg.PublicUrl, arg.SessionIdleTimeoutMinutes)
+	row := q.db.QueryRowContext(ctx, updateInstanceSettings, arg.PublicUrl, arg.SessionIdleTimeoutMinutes, arg.AllowPrivateDestinations)
 	var i InstanceSetting
 	err := row.Scan(
 		&i.ID,
@@ -101,6 +106,7 @@ func (q *Queries) UpdateInstanceSettings(ctx context.Context, arg UpdateInstance
 		&i.SessionIdleTimeoutMinutes,
 		&i.UpdatedAt,
 		&i.LicenseKeyEncrypted,
+		&i.AllowPrivateDestinations,
 	)
 	return i, err
 }

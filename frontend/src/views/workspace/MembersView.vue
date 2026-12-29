@@ -168,9 +168,11 @@ async function confirmRemove() {
     }
 }
 
-async function changeRole(m: WorkspaceMember, role: WorkspaceRole) {
+async function changeRole(m: WorkspaceMember, selectEl: HTMLSelectElement) {
+    const role = selectEl.value as WorkspaceRole
     if (m.role === role) return
     if (role !== 'owner' && m.role === 'owner' && ownerCount.value <= 1) {
+        selectEl.value = m.role
         toast.error('a workspace needs at least one owner')
         return
     }
@@ -179,6 +181,7 @@ async function changeRole(m: WorkspaceMember, role: WorkspaceRole) {
         await load()
         toast.success('Role updated')
     } catch (e: any) {
+        selectEl.value = m.role
         if (e instanceof ApiError && e.status === 402) paywall.value = true
         else toast.error(e.message || 'failed')
     }
@@ -275,9 +278,10 @@ onMounted(async () => {
                             <div class="inline-flex items-center gap-2 px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-semibold tracking-wider uppercase mb-2">
                                 {{ isCloud ? 'Growth plan' : 'Team plan' }}
                             </div>
-                            <h2 class="text-base font-semibold text-white mb-1">{{ isCloud ? 'Upgrade to Growth to invite people' : "You're on Pro — upgrade to Team to invite people" }}</h2>
+                            <h2 class="text-base font-semibold text-white mb-1">{{ isCloud ? 'Upgrade to Growth to invite people' : (license.allowsPro ? "You're on Pro — upgrade to Team to invite people" : 'Upgrade to Team to invite people') }}</h2>
                             <p v-if="isCloud" class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Growth plan or higher.</p>
-                            <p v-else class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Your Pro license stays untouched and you keep Analytics, Webhooks and Audit log.</p>
+                            <p v-else-if="license.allowsPro" class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Team includes everything in Pro (Deliverability, Reports and Audit log) plus multi-member workspaces and roles.</p>
+                            <p v-else class="text-sm text-zinc-300">Adding members, creating user accounts and changing roles need the Team plan. Team includes everything in Pro plus multi-member workspaces and roles.</p>
                         </div>
                         <AppButton size="md" v-if="isCloud" @click="router.push('/billing')"
                             class="shrink-0">
@@ -308,7 +312,7 @@ onMounted(async () => {
                                 </td>
                                 <td class="px-4 py-3">
                                     <select v-if="isOwner && canManageTeam" :value="m.role"
-                                        @change="changeRole(m, ($event.target as HTMLSelectElement).value as WorkspaceRole)"
+                                        @change="changeRole(m, $event.target as HTMLSelectElement)"
                                         class="px-2 py-1 text-xs bg-zinc-900 border border-zinc-800 rounded-md text-white cursor-pointer">
                                         <option v-for="r in ASSIGNABLE_ROLES" :key="r" :value="r">{{ ROLE_LABEL[r] }}</option>
                                     </select>
@@ -356,7 +360,7 @@ onMounted(async () => {
                             <label class="block text-xs text-zinc-300 mb-1">Temporary password</label>
                             <input v-model="newUserPassword" type="password" minlength="8" required
                                 class="w-full px-3 py-2 text-sm bg-zinc-900 border border-zinc-800 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition" />
-                            <p class="text-xs text-zinc-400 mt-1">At least 8 characters. The user can change it after first login.</p>
+                            <p class="text-xs text-zinc-400 mt-1">At least 8 characters, with one uppercase letter, one number and one special character. The user can change it after first login.</p>
                         </div>
                     </template>
                     <div>

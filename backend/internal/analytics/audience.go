@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"sort"
 	"time"
+
+	"github.com/lib/pq"
 )
 
 type AudienceBucket struct {
@@ -36,17 +38,34 @@ func (h *Handler) Audience(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	subIDs, _, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
+	}
+
 	out := Audience{From: from, To: to, Granularity: granularity, Series: []AudienceBucket{}}
 
+	countWhere := ""
+	countArgs := []any{projectID}
+	bucketWhere := ""
+	bucketExtraArgs := []any{}
+	if subIDs != nil {
+		arr := pq.Array(subIDs)
+		countWhere = " AND id = ANY($2)"
+		countArgs = append(countArgs, arr)
+		bucketWhere = " AND id = ANY($4)"
+		bucketExtraArgs = append(bucketExtraArgs, arr)
+	}
+
 	if err := h.db.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM subscribers WHERE project_id = $1 AND status = 'active'`,
-		projectID).Scan(&out.ActiveTotal); err != nil {
+		`SELECT COUNT(*) FROM subscribers WHERE project_id = $1 AND status = 'active'`+countWhere,
+		countArgs...).Scan(&out.ActiveTotal); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load audience")
 		return
 	}
 	if err := h.db.QueryRowContext(r.Context(),
-		`SELECT COUNT(*) FROM subscribers WHERE project_id = $1 AND status = 'unsubscribed'`,
-		projectID).Scan(&out.UnsubscribedTotal); err != nil {
+		`SELECT COUNT(*) FROM subscribers WHERE project_id = $1 AND status = 'unsubscribed'`+countWhere,
+		countArgs...).Scan(&out.UnsubscribedTotal); err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load audience")
 		return
 	}
@@ -54,8 +73,8 @@ func (h *Handler) Audience(w http.ResponseWriter, r *http.Request) {
 	added, err := h.bucketCounts(r, `
 		SELECT to_char(date_trunc('%s', created_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket, COUNT(*)
 		FROM subscribers
-		WHERE project_id = $1 AND created_at >= $2 AND created_at < $3
-		GROUP BY bucket`, projectID, from, to, granularity)
+		WHERE project_id = $1 AND created_at >= $2 AND created_at < $3`+bucketWhere+`
+		GROUP BY bucket`, projectID, from, to, granularity, bucketExtraArgs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load sign-ups")
 		return
@@ -63,8 +82,8 @@ func (h *Handler) Audience(w http.ResponseWriter, r *http.Request) {
 	unsub, err := h.bucketCounts(r, `
 		SELECT to_char(date_trunc('%s', unsubscribed_at) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS bucket, COUNT(*)
 		FROM subscribers
-		WHERE project_id = $1 AND unsubscribed_at IS NOT NULL AND unsubscribed_at >= $2 AND unsubscribed_at < $3
-		GROUP BY bucket`, projectID, from, to, granularity)
+		WHERE project_id = $1 AND unsubscribed_at IS NOT NULL AND unsubscribed_at >= $2 AND unsubscribed_at < $3`+bucketWhere+`
+		GROUP BY bucket`, projectID, from, to, granularity, bucketExtraArgs)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load unsubscribes")
 		return
@@ -101,8 +120,9 @@ func (h *Handler) Audience(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (h *Handler) bucketCounts(r *http.Request, query, projectID string, from, to time.Time, granularity string) (map[string]int64, error) {
-	rows, err := h.db.QueryContext(r.Context(), fmt.Sprintf(query, granularity), projectID, from, to)
+func (h *Handler) bucketCounts(r *http.Request, query, projectID string, from, to time.Time, granularity string, extraArgs []any) (map[string]int64, error) {
+	args := append([]any{projectID, from, to}, extraArgs...)
+	rows, err := h.db.QueryContext(r.Context(), fmt.Sprintf(query, granularity), args...)
 	if err != nil {
 		return nil, err
 	}

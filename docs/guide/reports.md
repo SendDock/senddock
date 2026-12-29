@@ -15,7 +15,7 @@ A report is five choices, and the preview re-runs live as you change them:
    - **Email events** — everything in the send logs.
 2. **Measure** — the number.
    - Subscribers: a count.
-   - Email events: count, or a rate (open, click, bounce, spam).
+   - Email events: counts (`count`, `sent`, `opened`, `clicked`, `bounced`, `complained`) or rates (`open_rate`, `click_rate`, `bounce_rate`, `spam_rate`, `acceptance`).
 3. **Dimension(s)** — how to group. One dimension gives a breakdown; **two gives a pivot** (rows × columns).
    - Subscribers: status, **tag**, a **custom field** (`custom.<key>`), or sign-up time.
    - Email events: status, **provider**, template, campaign, or send time (day / week / month).
@@ -44,7 +44,7 @@ The **stacked bar** at the top of this page (email volume per provider, split by
 
 ## Saving & exporting
 
-- **Save** a report (name + its configuration) to pin a question you'll ask again; saved reports list in the panel and reload with one click.
+- **Save** a report (name + its configuration) to pin a question you'll ask again; saved reports list in the panel and reload with one click. Any workspace member can run reports and export CSV; saving, renaming, or deleting saved reports requires `owner` or `admin` role.
 - **Export CSV** downloads the current result — the breakdown or the full pivot — for a spreadsheet or a deck.
 
 ## How it stays safe

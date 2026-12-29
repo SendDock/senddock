@@ -6,11 +6,11 @@ From the dashboard, **Project → Overview → Send Email** opens a composer tha
 
 ![The Send Email composer with template, variables and recipient options](/screenshots/send-modal.png)
 
-The composer reads the `{{placeholders}}` out of the selected template and shows an input for each **custom** variable (the built-ins `{{name}}`, `{{email}}`, `{{unsubscribe_url}}` are listed as read-only chips, since they're filled per subscriber automatically). The **Send to** toggle switches between a single address and your whole list (optionally scoped to a [segment](/guide/segments)).
+The composer reads the `{{placeholders}}` out of the selected template and shows an input for each **custom** variable (the built-ins `{{name}}`, `{{email}}`, `{{subscriber_id}}`, and `{{unsubscribe_url}}` are listed as read-only chips, since they're filled per subscriber automatically). The **Send to** toggle switches between a single address and your whole list (optionally scoped to a [segment](/guide/segments)).
 
 ### Rich-text variables
 
-By default a variable's value is inserted as plain text — see [Templates → Safe by default](/guide/templates#safe-by-default-variables-are-html-escaped). When you want a variable to carry **formatting** (a newsletter body behind a single `{{content}}` tag, say), flip that field's **Text / Rich** toggle to **Rich**. The plain input becomes a small WYSIWYG editor with bold, italic, headings, lists, quotes and links — no HTML to hand-write.
+By default a variable's value is inserted as plain text — see [Templates → Safe by default](/guide/templates#safe-by-default-—-variables-are-html-escaped). When you want a variable to carry **formatting** (a newsletter body behind a single `{{content}}` tag, say), flip that field's **Text / Rich** toggle to **Rich**. The plain input becomes a small WYSIWYG editor with bold, italic, headings, lists, quotes and links — no HTML to hand-write.
 
 ![The rich-text editor on a template variable](/screenshots/send-rich-text.png)
 
@@ -28,7 +28,7 @@ curl -X POST https://your-instance.com/api/v1/projects/{id}/send \
   }'
 ```
 
-Rich values are **sanitized** server-side (formatting and safe links survive; scripts, event handlers and unknown tags are stripped), then inserted as HTML. Everything not in `html_fields` stays escaped, and subscriber-sourced values (`{{name}}`, `{{custom.*}}`) are never eligible — see the [warning in Templates](/guide/templates#rich-html-variables-opt-in). Broadcasts carry the same `html_fields`; scheduled campaigns don't yet.
+Rich values are **sanitized** server-side (formatting and safe links survive; scripts, event handlers and unknown tags are stripped), then inserted as HTML. Everything not in `html_fields` stays escaped, and subscriber-sourced values (`{{name}}`, `{{custom.*}}`) are never eligible — see the [warning in Templates](/guide/templates#rich-html-variables-—-opt-in). Broadcasts carry the same `html_fields`; scheduled campaigns don't yet.
 
 ## Send (`/send`)
 
@@ -117,7 +117,7 @@ curl -X POST https://your-instance.com/api/v1/projects/{id}/broadcast \
 The response confirms the recipients were accepted into the queue and returns the broadcast ID to track progress:
 
 ```json
-{"sent": 150, "broadcast_id": "4f0c…uuid"}
+{"sent": 150, "failed": 0, "broadcast_id": "4f0c…uuid"}
 ```
 
 Here `sent` is the number of recipients **enqueued** — nothing has left via SMTP yet. Final per-recipient results (including later bounces and failures) land on the broadcast row, the [email logs](./logs) and any linked campaign as the queue drains (see [How a broadcast actually runs](#how-a-broadcast-actually-runs) below).
@@ -169,8 +169,8 @@ When you call `/broadcast` (or a scheduled campaign reaches its time), SendDock 
 This design has three consequences worth knowing:
 
 - **Server restart mid-send is safe.** On startup a worker reclaims jobs left in `sending` **whose lease has expired**, rescheduling them to `retry`. A job still inside its lease is owned by a worker that is actively delivering it, so it is left untouched: a restart never reclaims work in flight, and nothing is lost or sent twice.
-- **Per-recipient retries with exponential backoff.** Transient errors (DNS failures, network timeouts, SMTP 4xx) reschedule the job — backoff steps are 30s, 2m, 8m, 30m, 1h. After 5 attempts the job is marked `failed`. SMTP 5xx bounces are *not* retried (they are tagged `bounced` and the recipient is added to the suppression list immediately).
-- **Live progress is visible while sending.** The Campaigns list, Broadcasts tab, and the "broadcasts in flight" panel in Analytics all read counts from the live broadcast row, refreshing every 5 seconds while at least one broadcast is in flight. You see `42/213 → 87/213 → 213/213`, not a sudden jump at the end.
+- **Per-recipient retries with exponential backoff.** Transient errors (DNS failures, network timeouts, SMTP 4xx) reschedule the job — backoff steps between attempts are 30s, 2m, 8m, and 30m. After 5 attempts total the job is marked `failed`. SMTP 5xx bounces are *not* retried (they are tagged `bounced` and the recipient is added to the suppression list immediately).
+- **Live progress is visible while sending.** The Campaigns list (5s polling), Broadcasts tab (3s polling), and the **Sending now** panel in Analytics (5s polling while Overview is open) all read counts from the live broadcast row. You see `42/213 → 87/213 → 213/213`, not a sudden jump at the end.
 
 If you need to inspect the queue directly:
 
@@ -232,7 +232,7 @@ GET /c/{logId}/{base64url(URL)}.{token}
 
 When the recipient clicks the link, the redirect endpoint:
 
-1. Verifies the token (HMAC of `<logId>.<URL>` using `JWT_SECRET`) — tampered or guessed links return 400.
+1. Verifies the token (HMAC-SHA256 of `<logId>:<URL>` using `JWT_SECRET`) — tampered or guessed links return 400.
 2. Records the click — first click sets `clicked_at` on the email log; every click writes a row to `email_clicks` with the URL, user agent, and IP, which feeds the **Top clicked links** chart in [Analytics](/guide/analytics).
 3. Issues a `302 Found` to the original URL.
 
@@ -264,7 +264,7 @@ SendDock automatically inlines CSS styles before sending. If your template uses 
 
 The same pass converts the visual builder's **columns** — which are divs in the editor (`display: table-cell`) — back into real `<table>/<tr>/<td>` markup, so multi-column layouts render side-by-side in Outlook as well as Gmail.
 
-When you save a template, SendDock also generates the plain-text `text_body` from the HTML, so every email ships both an HTML and a plain-text part without writing it twice.
+When you save a template, SendDock also generates the plain-text `text_body` from the HTML, so every email ships both an HTML and a plain-text part without writing it twice. The message goes out as `multipart/alternative` with the text version first, and a client that cannot render HTML shows that one instead. Links survive the conversion, so the unsubscribe link reaches a plain-text reader too.
 
 ## Email Logs
 
@@ -278,14 +278,16 @@ The **Logs** tab shows the most recent rows ordered newest-first, with filters a
 
 | Filter | Options |
 |---|---|
-| **Status** | All · Sent · Failed · Bounced · Suppressed (clickable chips) |
+| **Status** | All · Pending · Sent · Failed · Bounced · Suppressed (clickable chips) |
+| **Search** | Free-text search across recipient email and subject |
 | **Template** | Dropdown — narrow logs to a single template's sends |
+| **Newsletter** | Dropdown — narrow logs to a single newsletter (shown when the project has newsletters) |
 | **From** | Date picker — inclusive lower bound on `sent_at` |
 | **To** | Date picker — inclusive upper bound (end-of-day) on `sent_at` |
 
 Each row shows the recipient, subject, status, and an **Engagement** column with compact `O` / `C` badges for opens and clicks. Click any row to open the detail drawer (full lifecycle timeline, per-click events with URL + user agent + timestamp, error or suppression reason, reference IDs). Failed and bounced rows expose the underlying SMTP error.
 
-Pagination defaults to **50 rows per page** and accepts up to **100** via the `limit` query parameter; the total count is shown next to the page title. The **Export CSV** button (top right) downloads every row matching the active filters — no `limit`/`offset` cap — useful for ad-hoc analysis in a spreadsheet.
+The dashboard shows **25 rows per page** (the underlying `/logs` API defaults to 50 and accepts up to 100 via the `limit` query parameter); the total count is shown next to the page title. The **Export CSV** button (top right) downloads every row matching the active filters — no `limit`/`offset` cap — useful for ad-hoc analysis in a spreadsheet.
 
 ### Status values
 
@@ -333,8 +335,8 @@ curl https://your-instance.com/api/v1/projects/{id}/stats \
 
 The send-related endpoints use mixed auth:
 
-- `POST /send`, `POST /send/batch`, `POST /broadcast`, `GET /stats`, `POST /subscribers/import` — accept **both** cookie session and `Authorization: Bearer sk_...` API keys.
-- `GET /logs`, `POST /smtp/test` — **cookie only**. They tie to per-user role capabilities that an API key doesn't carry.
+- `POST /send` (`send` scope), `POST /send/batch` and `POST /broadcast` (`broadcast` scope), `GET /stats` (`stats:read` scope) — accept **both** cookie session and scoped `Authorization: Bearer sk_...` API keys. See [Authentication → Scopes](/api/authentication#scopes-and-endpoints-that-accept-api-keys) for all 15 scopes.
+- `GET /logs`, `GET /logs/{logId}`, `GET /logs/export.csv`, `GET /broadcasts`, `POST /smtp/test` — **cookie only**. They require workspace membership / project-settings capabilities that API keys do not carry.
 
 ## Rate limits and abuse prevention
 

@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/senddock/senddock/internal/cache"
@@ -155,6 +156,15 @@ func (h *EmailHandler) Send(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if req.To != "" {
+		req.To = strings.TrimSpace(req.To)
+		if !isValidEmail(req.To) {
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: "valid recipient email is required"})
+			return
+		}
+	}
+
 	if req.To != "" && req.TemplateID != "" {
 		err := h.emailService.SendWithTemplate(service.WithAuthorizedProject(r.Context(), projectID), projectID, req.TemplateID, req.To, req.Subject, req.Data, req.HtmlFields)
 		if errors.Is(err, service.ErrRecipientSuppressed) {
@@ -277,11 +287,18 @@ func (h *EmailHandler) BatchSend(w http.ResponseWriter, r *http.Request) {
 	failed := 0
 	suppressed := 0
 	for _, rcpt := range req.Recipients {
-		if rcpt.To == "" {
+		to := strings.TrimSpace(rcpt.To)
+		if to == "" || !isValidEmail(to) {
 			failed++
 			continue
 		}
-		err := h.emailService.SendWithTemplate(service.WithAuthorizedProject(r.Context(), projectID), projectID, req.TemplateID, rcpt.To, req.Subject, rcpt.Data, req.HtmlFields)
+		err := h.emailService.SendWithTemplate(service.WithAuthorizedProject(r.Context(), projectID), projectID, req.TemplateID, to, req.Subject, rcpt.Data, req.HtmlFields)
+		if errors.Is(err, service.ErrNotEmailTemplate) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			json.NewEncoder(w).Encode(errorResponse{Error: err.Error()})
+			return
+		}
 		if errors.Is(err, service.ErrRecipientSuppressed) {
 			suppressed++
 			continue
@@ -298,15 +315,12 @@ func (h *EmailHandler) BatchSend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EmailHandler) TestSMTP(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyAccess(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, _, ok := requireCap(w, r, h.projectService, service.CapProjectSettings)
+	if !ok {
 		return
 	}
 
-	err = h.emailService.TestSMTP(r.Context(), projectID)
+	err := h.emailService.TestSMTP(r.Context(), projectID)
 	if err != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusBadRequest)
@@ -428,10 +442,10 @@ func (h *EmailHandler) LogsExport(w http.ResponseWriter, r *http.Request) {
 	for _, l := range logs {
 		row := []string{
 			l.ID.String(),
-			l.ToEmail,
-			l.Subject,
+			csvSafeCell(l.ToEmail),
+			csvSafeCell(l.Subject),
 			l.Status,
-			nullStr(l.Error),
+			csvSafeCell(nullStr(l.Error)),
 			l.SentAt.UTC().Format(time.RFC3339),
 			nullTimeStr(l.OpenedAt),
 			nullTimeStr(l.ClickedAt),
@@ -441,6 +455,17 @@ func (h *EmailHandler) LogsExport(w http.ResponseWriter, r *http.Request) {
 		_ = cw.Write(row)
 	}
 	cw.Flush()
+}
+
+func csvSafeCell(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
+	}
+	return s
 }
 
 func (h *EmailHandler) ListBroadcasts(w http.ResponseWriter, r *http.Request) {
@@ -477,11 +502,8 @@ func (h *EmailHandler) ListBroadcasts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *EmailHandler) Stats(w http.ResponseWriter, r *http.Request) {
-	projectID, err := h.verifyAccess(r)
-	if err != nil {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		json.NewEncoder(w).Encode(errorResponse{Error: "project not found"})
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeStatsRead)
+	if !ok {
 		return
 	}
 

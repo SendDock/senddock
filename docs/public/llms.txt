@@ -2,58 +2,62 @@
 
 > Open-source, self-hostable email marketing platform. API-first, BYO SMTP (Mailgun, SES, Postmark, any SMTP server), built with Go and Vue. Single-binary Docker deploy. AGPL-licensed Core plus license-gated Pro and Team tiers.
 
-SendDock lets developers send transactional emails and run broadcast campaigns from their own infrastructure. Authentication uses cookies for the dashboard and per-project API keys (`Bearer <key>`) for everything else. Endpoints are REST + JSON over `https://<your-host>/api`.
+SendDock lets developers send transactional emails and run broadcast campaigns from their own infrastructure. Authentication uses HttpOnly cookies for the dashboard and project-scoped API keys (`Authorization: Bearer sk_...`) with 15 granular scopes for programmatic access. Endpoints are REST + JSON over `https://<your-host>/api/v1`.
 
 ## Getting started
 
 - [What is SendDock](https://docs.senddock.dev/guide/what-is-senddock): Overview, architecture, what Core vs Pro vs Team includes.
 - [Getting Started](https://docs.senddock.dev/guide/getting-started): First project, first API key, first send.
-- [Installation](https://docs.senddock.dev/self-hosting/installation): Docker Compose setup, required env vars, first-run admin user.
-- [Configuration](https://docs.senddock.dev/self-hosting/configuration): All deployment knobs (deployment mode, license key, Postgres, Redis, SMTP).
-- [Environment Variables](https://docs.senddock.dev/guide/environment): Reference for every `SENDDOCK_*` variable.
+- [Installation](https://docs.senddock.dev/self-hosting/installation): Docker Compose setup, one-line `setup.sh` installer, least-privilege Postgres init script, first-run admin user.
+- [Configuration](https://docs.senddock.dev/self-hosting/configuration): Postgres split roles (`MIGRATIONS_DATABASE_URL` / `DATABASE_URL`), Redis, security checklist, plans and licensing.
+- [Rotating Secrets](https://docs.senddock.dev/self-hosting/rotating-secrets): Separate `JWT_SECRET` signing and `ENCRYPTION_KEY`/`ENCRYPTION_KEYS` encryption keyring rotation, plus `JWT_SECRET_PREVIOUS` grace window.
+- [CLI (`senddock-cli`)](https://docs.senddock.dev/self-hosting/cli): Server-side admin and ops CLI bundled in the Docker image (`admin`, `secrets rotate`, `license`, `migrate`, `health`, `version`).
+- [Environment Variables](https://docs.senddock.dev/guide/environment): Reference for every runtime, compose, and system SMTP variable.
 
 ## API reference
 
-- [Authentication](https://docs.senddock.dev/api/authentication): Cookie session vs API key auth, header format, project scoping.
-- [Code examples](https://docs.senddock.dev/api/code-examples): curl, Go, Node, Python, PHP snippets for the common flows.
-- [Workspaces API](https://docs.senddock.dev/api/workspaces): CRUD for workspaces, members, role management (Team plan).
-- [Projects API](https://docs.senddock.dev/api/projects): Create/update/delete projects, configure SMTP, bounce settings.
-- [Subscribers API](https://docs.senddock.dev/api/subscribers): List, create, update, import (CSV/JSON with email validation), unsubscribe, suppression list. Typed custom fields (string/number/date/boolean/enum) and free-form tags, with bulk tag actions.
-- [Segments API](https://docs.senddock.dev/api/segments): Saved subscriber filters (predicate: match all/any over status, tags, custom.* fields), live preview count, target broadcasts by `segment_id`.
-- [Templates API](https://docs.senddock.dev/api/templates): HTML/text templates with `{{ variable }}` interpolation, including `{{custom.<key>}}` custom fields.
-- [Email Sending API](https://docs.senddock.dev/api/sending): `POST /send`, `POST /send/batch`, `POST /broadcast`. Per-project rate limits, suppression-list handling, bounce classification.
-- [Campaigns API](https://docs.senddock.dev/api/campaigns): Schedule and run campaigns over a subscriber list.
-- [Suppressions API](https://docs.senddock.dev/api/suppressions): List, add and remove per-project suppressed addresses; what `/send` and `/broadcast` consult before every send.
-- [Bounces API](https://docs.senddock.dev/api/bounces): Configure IMAP poller, webhook ingest URL and rotate the bounce token. Includes the public ingest endpoint shape (generic JSON + Mailgun).
-- [API Keys API](https://docs.senddock.dev/api/api-keys): Create, list, revoke. Hashed at rest, shown once on creation.
-- [Webhooks API](https://docs.senddock.dev/api/webhooks): Full CRUD + delivery history (Core, no license). Eight event types (`email.sent`, `email.failed`, `email.bounced`, `email.opened`, `email.clicked`, `subscriber.created`, `subscriber.unsubscribed`, `subscriber.newsletter_unsubscribed`), HMAC-SHA256 signing, exponential-backoff retries.
-- [Analytics API (Pro)](https://docs.senddock.dev/api/analytics): Funnel, opens-over-time, top templates, top clicked links, trend pills, optional `segment_id` filter.
-- [Audit log API (Pro)](https://docs.senddock.dev/api/audit-log): Read every sensitive action with actor, IP, metadata. Cookie-only.
+- [Authentication](https://docs.senddock.dev/api/authentication): Scoped API keys (15 scopes + presets), cookie sessions, 2FA, password reset, first-boot setup, and self-hosted instance settings.
+- [TypeScript SDK](https://docs.senddock.dev/api/sdk): Official `@senddock/sdk` client for Node.js/TypeScript.
+- [Python SDK](https://docs.senddock.dev/api/sdk-python): Official `senddock-python` sync and async client with webhook verification.
+- [Code examples](https://docs.senddock.dev/api/code-examples): cURL, JavaScript, Python, Java, C#, and PHP snippets for common flows.
+- [Workspaces API](https://docs.senddock.dev/api/workspaces): CRUD for workspaces, members, and role management (Team plan).
+- [Projects API](https://docs.senddock.dev/api/projects): Create/update/delete projects, configure SMTP (with SSRF guard and TLS verification), and branded unsubscribe page template.
+- [Subscribers API](https://docs.senddock.dev/api/subscribers): List, create, bulk actions, update, import (CSV/JSON with email validation), custom fields, tags, and public waitlist.
+- [Newsletters API](https://docs.senddock.dev/api/newsletters): Multiple publications per project with independent per-newsletter unsubscribe.
+- [Segments API](https://docs.senddock.dev/api/segments): Saved subscriber filters (predicate: match all/any over status, tags, `custom.*` fields), live preview count, target broadcasts by `segment_id`.
+- [Templates API](https://docs.senddock.dev/api/templates): HTML/text email templates and `page` templates with `{{ variable }}` interpolation, plus starter template library endpoints.
+- [Email Sending API](https://docs.senddock.dev/api/sending): `POST /send`, `POST /send/batch`, `POST /broadcast`, `GET /stats`, email logs, and CSV export.
+- [Campaigns API](https://docs.senddock.dev/api/campaigns): Schedule, update, and delete campaigns over a subscriber list or newsletter.
+- [Suppressions API](https://docs.senddock.dev/api/suppressions): List, add, and remove per-project suppressed addresses.
+- [Bounces API](https://docs.senddock.dev/api/bounces): Configure IMAP poller, webhook ingest URL, and rotate the bounce token.
+- [API Keys API](https://docs.senddock.dev/api/api-keys): Create, list, update scopes (`PATCH`), and revoke project-scoped keys.
+- [Webhooks API](https://docs.senddock.dev/api/webhooks): Full CRUD + delivery history (Core, no license). Eight event types (`email.sent`, `email.failed`, `email.bounced`, `email.opened`, `email.clicked`, `subscriber.created`, `subscriber.unsubscribed`, `subscriber.newsletter_unsubscribed`), HMAC-SHA256 signing, SSRF protection, exponential-backoff retries.
+- [Analytics API](https://docs.senddock.dev/api/analytics): Funnel, opens-over-time, top templates, top clicked links, engagement, and CSV export (Core, no license).
+- [Deliverability API (Pro)](https://docs.senddock.dev/api/deliverability): Domain health (SPF/DKIM/DMARC) and per-provider delivery metrics.
+- [Reports API (Pro)](https://docs.senddock.dev/api/reports): Dynamic report builder schema, runner, pivots, and saved reports.
+- [Audit log API (Pro)](https://docs.senddock.dev/api/audit-log): Read project- and workspace-scoped audit entries with actor, IP, and metadata. Cookie-only.
 
 ## Feature guides
 
-- [Workspaces](https://docs.senddock.dev/guide/workspaces): Multi-user collaboration. Roles: `owner`, `admin`, `developer` (transactional only), `viewer` (read-only). Team plan.
+- [Your account & security](https://docs.senddock.dev/guide/account): Password changes, TOTP 2FA, recovery codes, and `/forgot-password` recovery.
+- [Instance settings](https://docs.senddock.dev/guide/instance-settings): Public URL, session idle timeout, self-hosted SSRF override (`allow_private_destinations`), and Pro/Team license activation.
+- [Workspaces](https://docs.senddock.dev/guide/workspaces) & [Members & roles](https://docs.senddock.dev/guide/members): Multi-user collaboration (`owner`, `admin`, `developer`, `viewer`).
 - [Projects](https://docs.senddock.dev/guide/projects): Project as the unit of isolation — own SMTP, own subscribers, own keys.
-- [Subscribers](https://docs.senddock.dev/guide/subscribers): Manage lists, import CSV/JSON with email validation (syntax + MX + disposable-domain block-list), waitlist endpoint. Custom fields (typed, project-scoped) and tags.
-- [Segments](https://docs.senddock.dev/guide/segments): Saved filters over status, tags and custom fields (match all/any) with a live match count; target broadcasts (and Pro analytics) at a subset.
-- [Templates](https://docs.senddock.dev/guide/templates): Reusable HTML/text bodies with variable substitution, including `{{custom.<key>}}`.
-- [Email Sending](https://docs.senddock.dev/guide/sending): Transactional vs broadcast, batch sends, suppression, bounce handling.
-- [Campaigns](https://docs.senddock.dev/guide/campaigns): Scheduled broadcasts with tracking and per-recipient unsubscribe URLs.
-- [Suppressions](https://docs.senddock.dev/guide/suppressions): Per-project list of addresses that never receive sends. Sources: hard bounce, unsubscribe, manual, bulk import.
-- [Bounces](https://docs.senddock.dev/guide/bounces): Three detection sources — in-session 5xx, public webhook ingest, and IMAP poller. Hard bounces auto-suppress.
-- [API Keys](https://docs.senddock.dev/guide/api-keys): When to use cookies vs keys; per-key rate limits.
-- [SMTP Setup](https://docs.senddock.dev/guide/smtp): BYO SMTP — Mailgun/SES/Postmark/Resend/custom. Encrypted password storage. Test endpoint with bounded timeouts.
-- [Webhooks](https://docs.senddock.dev/guide/webhooks): Configuring endpoints, verifying signatures, retry behavior. Core — free, no license.
-- [Analytics (Pro)](https://docs.senddock.dev/guide/analytics): Dashboard usage, date presets, custom ranges, comparison windows, segment filter.
-- [Audit log (Pro)](https://docs.senddock.dev/guide/audit-log): Append-only record of project, SMTP, API key, webhook, suppression and workspace changes. Per-entry actor, IP, metadata.
+- [Subscribers](https://docs.senddock.dev/guide/subscribers), [Newsletters](https://docs.senddock.dev/guide/newsletters), and [Segments](https://docs.senddock.dev/guide/segments): Lists, CSV/JSON import, custom fields, tags, publications, and saved filters.
+- [Templates](https://docs.senddock.dev/guide/templates), [Email Sending](https://docs.senddock.dev/guide/sending), [Broadcasts](https://docs.senddock.dev/guide/broadcasts), and [Campaigns](https://docs.senddock.dev/guide/campaigns): Visual/code editor, starter library, multipart plain-text generation, transactional, batch, broadcast, and scheduled campaigns.
+- [Logs](https://docs.senddock.dev/guide/logs), [Analytics](https://docs.senddock.dev/guide/analytics), [Suppressions](https://docs.senddock.dev/guide/suppressions), and [Bounces](https://docs.senddock.dev/guide/bounces): Delivery visibility, tracking, suppression list, and bounce/complaint ingestion.
+- [API Keys](https://docs.senddock.dev/guide/api-keys), [SMTP Setup](https://docs.senddock.dev/guide/smtp), and [Webhooks](https://docs.senddock.dev/guide/webhooks): Scoped keys, BYO SMTP, outbound SSRF protection, and signed webhooks.
+- [Deliverability (Pro)](https://docs.senddock.dev/guide/deliverability), [Reports (Pro)](https://docs.senddock.dev/guide/reports), and [Audit log (Pro)](https://docs.senddock.dev/guide/audit-log): Pro analytics and compliance tooling.
 
 ## Operations
 
-- [Updating](https://docs.senddock.dev/self-hosting/updating): `docker compose pull && docker compose up -d`. Forward-only `goose` migrations on startup. Rollback steps included.
-- [Troubleshooting & FAQ](https://docs.senddock.dev/self-hosting/troubleshooting): Common issues, log inspection, license validator failures.
-- [Changelog](https://docs.senddock.dev/changelog): Version history, current latest is `0.6.0`.
+- [Updating](https://docs.senddock.dev/self-hosting/updating): One-click dashboard updates via Watchtower or manual `docker compose pull && docker compose up -d`.
+- [Backups & Recovery](https://docs.senddock.dev/self-hosting/backups): `pg_dump` / `pg_restore` workflows.
+- [Monitoring](https://docs.senddock.dev/self-hosting/monitoring): `/health` and Prometheus `/metrics`.
+- [Troubleshooting & FAQ](https://docs.senddock.dev/self-hosting/troubleshooting): Common issues, log inspection, and recovery.
+- [Changelog](https://docs.senddock.dev/changelog): Version history through `v0.9.0`.
 
 ## Optional
 
 - [Project on GitHub](https://github.com/SendDock/senddock): Source, issues, releases.
-- [Container image](https://github.com/SendDock/senddock/pkgs/container/senddock): `ghcr.io/senddock/senddock:latest` (also `:0.6`, `:0.6.0`).
+- [Container image](https://github.com/SendDock/senddock/pkgs/container/senddock): `ghcr.io/senddock/senddock:latest`.

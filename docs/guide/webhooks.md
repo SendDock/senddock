@@ -25,7 +25,7 @@ Webhooks are part of the open-source Core — delivery, HMAC signing, retries, *
     <g transform="translate(605,40)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.9" stroke-width="1.6"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">delivered</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">terminal</text></g>
     <path d="M 670 214 L 670 270" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#wf-a)"/>
     <text x="684" y="245" font-size="11" fill="currentColor" fill-opacity="0.65">non-2xx</text>
-    <g transform="translate(605,272)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">retry</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">backoff 30s → 2h</text></g>
+    <g transform="translate(605,272)"><rect x="0" y="0" width="130" height="46" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.45" stroke-dasharray="5 4"/><text x="65" y="22" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">retry</text><text x="65" y="38" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">backoff 30s → 30m</text></g>
     <path d="M 605 295 L 285 295 L 285 215" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#wf-a)"/>
     <text x="445" y="287" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.65">loop back if attempts &lt; 5 · otherwise marked failed</text>
   </g>
@@ -72,7 +72,7 @@ Every delivery is an HTTP `POST` with a JSON body shaped like an envelope:
   "project_id": "uuid",
   "to_email": "user@example.com",
   "subject": "Welcome",
-  "error": "smtp: 550 mailbox unavailable"   // only on email.failed
+  "error": "smtp: 421 4.7.0 try again later"   // only on email.failed
 }
 
 // email.bounced
@@ -106,7 +106,7 @@ Every delivery is an HTTP `POST` with a JSON body shaped like an envelope:
   "project_id": "uuid",
   "email": "user@example.com",
   "name": "John Doe",
-  "status": "active"
+  "status": "active"   // subscriber's status on subscriber.created ("active", "pending", or "unsubscribed"); "unsubscribed" on subscriber.unsubscribed
 }
 
 // subscriber.newsletter_unsubscribed
@@ -143,15 +143,22 @@ To verify on your side, recompute the HMAC with the same secret and compare in c
 import crypto from 'node:crypto'
 
 function verify(rawBody, header, secret) {
-  const [tPart, vPart] = header.split(',')
-  const t = tPart.replace(/^t=/, '')
-  const sig = vPart.replace(/^v1=/, '')
+  if (typeof header !== 'string') return false
+  const parts = header.split(',')
+  if (parts.length !== 2) return false
+  const [tPart, vPart] = parts
+  if (!tPart.startsWith('t=') || !vPart.startsWith('v1=')) return false
+  const t = tPart.slice(2)
+  const sig = vPart.slice(3)
 
   const mac = crypto.createHmac('sha256', secret)
   mac.update(`${t}.${rawBody}`)
   const expected = mac.digest('hex')
 
-  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))
+  const sigBuf = Buffer.from(sig)
+  const expBuf = Buffer.from(expected)
+  if (sigBuf.length !== expBuf.length) return false
+  return crypto.timingSafeEqual(sigBuf, expBuf)
 }
 ```
 
@@ -208,9 +215,8 @@ Deliveries that don't return a `2xx` are retried with exponential backoff. The s
     <text x="370" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+10m</text>
     <g><line x1="640" y1="102" x2="640" y2="118" stroke="currentColor" stroke-opacity="0.8" stroke-width="1.5"/><circle cx="640" cy="110" r="5" fill="currentColor" fill-opacity="0.8"/><text x="640" y="86" text-anchor="middle" font-size="12" font-weight="600" fill="currentColor">#5</text><text x="640" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.6">42m 30s</text></g>
     <text x="545" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+30m</text>
-    <g><line x1="710" y1="98" x2="710" y2="122" stroke="currentColor" stroke-width="2"/><rect x="694" y="98" width="32" height="24" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="710" y="86" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="0.06em" fill="currentColor">FAIL</text><text x="710" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.7">~2h 12m</text></g>
-    <text x="675" y="172" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.04em" fill="currentColor" fill-opacity="0.55">+2h</text>
-    <text x="380" y="206" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">5 attempts max — terminal &quot;failed&quot; if all return non-2xx</text>
+    <g><rect x="694" y="98" width="38" height="24" fill="none" stroke="currentColor" stroke-width="1.6"/><text x="713" y="114" text-anchor="middle" font-size="10" font-weight="700" letter-spacing="0.06em" fill="currentColor">FAIL</text><text x="713" y="144" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.7">immediate</text></g>
+    <text x="380" y="206" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">5 attempts max (42m 30s total) — marked terminal &quot;failed&quot; immediately if attempt #5 returns non-2xx</text>
   </g>
 </svg>
 
@@ -252,13 +258,24 @@ That's it. No custom auth — the signature is the auth. Make sure your endpoint
 
 ## Idempotency
 
-The `id` field on the envelope (`evt_<uuid>`) is unique per event. Treat it as an idempotency key: if your handler receives the same `id` twice (a retried delivery, a re-sent webhook from the UI, etc.), it should be a no-op.
+The `id` field on the envelope (`evt_<uuid>`) is unique per event. Treat it as an idempotency key: if your handler receives the same `id` twice (for example on a retried delivery), it should be a no-op.
 
 ## Local development
 
 For testing webhooks against a SendDock running on `localhost`, expose your handler with [ngrok](https://ngrok.com) or [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) and paste the public URL into the webhook form.
 
 If you want to inspect what SendDock is sending without writing a handler, point the webhook at [webhook.site](https://webhook.site) — every delivery shows up there with the full payload and headers.
+
+## Destination validation (SSRF protection)
+
+SendDock validates webhook URLs both when you save them and right before each delivery (including after following HTTP redirects):
+
+- Only `http://` and `https://` URLs without embedded credentials (`user:pass@host`) are accepted.
+- Ports are restricted to `80` and `443` by default. Set [`WEBHOOK_ALLOWED_PORTS`](/guide/environment#optional) (comma-separated, e.g. `80,443,8443`) if your receivers listen on other ports.
+- Destinations resolving to loopback (`127.0.0.0/8`, `::1`), private networks (RFC 1918, `fc00::/7`), link-local or cloud metadata ranges (`169.254.0.0/16`, `fe80::/10`), multicast, or unspecified addresses are rejected with `400` at save time and dropped without retrying at delivery time.
+- Resolved IP addresses are pinned when dialing so DNS rebinding cannot redirect a delivery to an internal host.
+
+On self-hosted deployments that deliver webhooks to internal services on a private network, a workspace owner can enable **Allow private network destinations** under [Instance settings](/guide/instance-settings#outbound-destinations). That toggle is recorded in the audit log and is never available in Cloud mode.
 
 ## Licensing
 

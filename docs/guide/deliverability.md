@@ -16,7 +16,7 @@ SendDock looks up the DNS records that inboxes check before trusting you, and gr
 
 | Record | What it checks |
 |---|---|
-| **SPF** | A `TXT` record on your sending domain that authorizes the SMTP host your project sends through (your configured relay) to send for you — it must list every host that legitimately sends mail for the domain. |
+| **SPF** | Checks that your sending domain publishes a single `v=spf1` `TXT` record and grades its `all` mechanism (`-all`/`~all` pass, `?all`/missing `all` warn, `+all` or missing/duplicate records fail). |
 | **DKIM** | A public key that lets providers verify your messages weren't tampered with. A **selector** is the DNS name a provider publishes its key under (e.g. `default._domainkey`); providers each use their own, so SendDock probes the common ones and shows *warn* when it can't locate yours. |
 | **DMARC** | A `_dmarc` `TXT` policy that tells inboxes what to do with mail that fails SPF/DKIM, and where to send reports. |
 
@@ -24,15 +24,17 @@ The checks read live DNS, so fixing a record and re-opening the tab reflects it 
 
 ## Per-provider breakdown
 
-Recipients are grouped by mailbox provider — Gmail, Outlook, Yahoo, Apple, and everything else as *Other* — inferred from the recipient domain. For each provider you get:
+Recipients are grouped by mailbox provider — Gmail, Outlook, Yahoo, Apple, AOL, Proton, and everything else as *Other* — inferred from the recipient domain. For each provider you get:
 
 | Column | Meaning |
 |---|---|
-| **Sent / Bounced** | Volume and how much came back. |
-| **Acceptance rate** | Accepted ÷ attempted — the relay-level counterpart to bounce rate. |
-| **Bounce rate** | Split into **hard** (permanent — bad address) and **soft** (transient — full mailbox, greylisting) using the bounce reason text. |
-| **Open / Click rate** | Engagement per provider. |
-| **Spam rate** | Complaints ÷ delivered, where delivered = messages the relay accepted that did not hard-bounce (log rows that settle in `sent`) — see below. |
+| **Provider** | Mailbox provider bucket (Gmail, Outlook, Yahoo, Apple, AOL, Proton, Other). |
+| **Sent** | Total volume sent to that provider. |
+| **Acceptance** | Accepted ÷ attempted — the relay-level counterpart to bounce rate. |
+| **Bounce** | Overall bounce rate percentage for that provider. |
+| **Spam** | Complaints ÷ delivered, where delivered = messages the relay accepted that did not hard-bounce (log rows that settle in `sent`) — see below. |
+| **Open / Click** | Open rate and click rate per provider. |
+| **Hard / Soft** | Count of **hard** (permanent) vs **soft** (transient) bounces classified from bounce reason text. |
 
 Reading providers separately matters because they behave differently: a bounce rate that looks fine overall can hide one provider quietly rejecting you. Sudden divergence on one provider is your earliest warning that something in your setup or list quality is off.
 
@@ -44,13 +46,13 @@ Keep it well under **0.1%** — Gmail and others start throttling above roughly 
 
 ### Wiring the complaint webhook
 
-It mirrors the [bounce webhook](/guide/bounces#webhook). Each project has a signed URL:
+It mirrors the [bounce webhook](/guide/bounces#_2-public-webhook-endpoint) and uses the same per-project bounce token (found in **Project → Settings → Bounce ingestion webhook**):
 
 ```
-POST https://your-instance.com/webhooks/complaints/{projectId}
+POST https://your-instance.com/webhooks/complaints/{projectId}?token=<bounce_token>
 ```
 
-Point your provider's or FBL's complaint notifications at it. SendDock matches the complaint to the original recipient, marks the log complained, and adds the address to the [suppression list](/guide/suppressions) so you stop mailing them. Without a complaint feed the spam rate simply reads 0% — it can't see reports it was never told about.
+Point your provider's or FBL's complaint notifications at it. The endpoint accepts either a generic JSON object (`{"email": "user@example.com", "reason": "spam complaint"}`) or a Mailgun `event-data` webhook with `event: "complained"` (max body 64 KiB). SendDock matches the complaint to the original recipient, marks the log complained, and adds the address to the [suppression list](/guide/suppressions) so you stop mailing them. Without a complaint feed the spam rate simply reads 0% — it can't see reports it was never told about.
 
 ## Licensing
 

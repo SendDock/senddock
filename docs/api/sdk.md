@@ -9,7 +9,7 @@ npm install @senddock/sdk
 Source lives at [SendDock/senddock-js](https://github.com/SendDock/senddock-js). Zero runtime dependencies, ESM + CJS, Node 18+.
 
 ::: tip Server-side only
-API keys carry full project access — keep them in your backend (API routes, workers, crons), never in browser code.
+Keep API keys in your backend (API routes, workers, crons), never in browser code. Create keys with only the scopes each service needs (`send`, `broadcast`, `subscribers:write`, `stats:read`, etc.).
 :::
 
 ## Setup
@@ -24,7 +24,7 @@ const senddock = new SendDock({
 })
 ```
 
-Create the key under **Project → Settings → API Keys**. Keys are project-scoped, so the client always talks to the project the key belongs to. Optional knobs: `maxRetries` (default `2`, set `0` to disable) and `timeoutMs` (default `30000`).
+Create the key under **Project → Settings → API Keys**. Keys are project-scoped, so the client always talks to the project the key belongs to. Optional knobs: `maxRetries` (default `2`, set `0` to disable), `timeoutMs` (default `30000`), and `fetch` (custom `fetch` implementation).
 
 ## Why the SDK
 
@@ -59,7 +59,7 @@ What you get on every call:
 
 ## Sending
 
-`send()` accepts the three shapes the [send endpoint](./sending) supports:
+Requires the `send` scope. `send()` accepts the three shapes the [send endpoint](./sending) supports:
 
 ```ts
 await senddock.send({ to: 'ada@example.com', template_id: 'tpl-id', data: { name: 'Ada' } })
@@ -69,11 +69,11 @@ await senddock.send({ subscriber_id: 'sub-id', template_id: 'tpl-id' })
 await senddock.send({ to: 'ada@example.com', subject: 'Hi', html_body: '<h1>Hello</h1>' })
 ```
 
-A suppressed recipient does not throw — the API answers `200` with `{ message: 'suppressed', suppressed: 1 }` and the SDK passes that through.
+A suppressed recipient does not throw — the API answers `200` with `{ message: 'suppressed', suppressed: 1 }` (or `{ sent: 0, failed: 0, suppressed: 1 }` for the `subscriber_id` shape) and the SDK passes that through.
 
 ### Batch
 
-Up to 500 recipients per call, each with their own variables:
+Requires the `broadcast` scope. Up to 500 recipients per call, each with their own variables:
 
 ```ts
 const result = await senddock.sendBatch({
@@ -88,7 +88,7 @@ const result = await senddock.sendBatch({
 
 ### Broadcast
 
-All active subscribers, or a saved [segment](./segments):
+Requires the `broadcast` scope. Target all active subscribers, a saved [segment](./segments), or a [newsletter](./newsletters):
 
 ```ts
 await senddock.broadcast({ template_id: 'tpl-id' })
@@ -100,7 +100,7 @@ Broadcasts require the instance to have a [public URL](/guide/instance-settings#
 
 ## Importing subscribers
 
-The server-side way to add subscribers ([the single-create endpoint is cookie-only](./subscribers)). One row or tens of thousands, with validation and an exhaustive report:
+Bulk import one row or tens of thousands (requires `subscribers:write`), with validation and an exhaustive report:
 
 ```ts
 const report = await senddock.importSubscribers(
@@ -111,6 +111,8 @@ const report = await senddock.importSubscribers(
 ```
 
 ## Stats
+
+Requires the `stats:read` scope:
 
 ```ts
 const stats = await senddock.stats()
@@ -158,6 +160,6 @@ try {
 
 ## What the SDK covers
 
-API keys intentionally cover the runtime surface: sending, importing subscribers and stats. Configuration — templates, segments, webhooks, campaigns — is managed from the dashboard, where role-based permissions apply. See [Authentication → Endpoints that accept API keys](./authentication#endpoints-that-accept-api-keys).
+The SDK wraps the core runtime endpoints: sending, batch sends, broadcasts, subscriber imports, stats, and webhook signature verification. Additional scoped API endpoints (templates, segments, newsletters, webhooks, campaigns, suppressions) can be called directly over REST using a scoped API key — see [Authentication → Scopes](./authentication#scopes-and-endpoints-that-accept-api-keys).
 
 Found a gap or a bug? Open an issue on [senddock-js](https://github.com/SendDock/senddock-js/issues).

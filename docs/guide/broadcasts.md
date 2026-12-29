@@ -13,12 +13,12 @@ Each row is one broadcast:
 | Column | Meaning |
 |---|---|
 | **Subject** | The subject line that went out. |
-| **Audience** | What the broadcast targeted: *All active subscribers*, a [newsletter](./newsletters) name, or a [segment](./segments) name. |
+| **Audience** | The targeted [newsletter](./newsletters) name, or `All` for project-wide (and segment-targeted) broadcasts. |
 | **Status** | `sending` while in flight, `completed` when the queue drains. |
 | **Progress** | A live bar and an `X / total` count that climbs in real time while sending. |
 | **Started** | When the send began. |
 
-The table filters by **status** and by **newsletter** (the selects appear top-right once the project has newsletters).
+The table always provides a **status** filter, plus a **newsletter** filter top-right once the project has newsletters.
 
 Rows **expand** (the ▸ chevron) to reveal the full breakdown: **sent / failed / suppressed / total**, how long it took, and the broadcast's ID. While a broadcast is in flight the panel polls every few seconds so you can watch a large list drain without leaving the page.
 

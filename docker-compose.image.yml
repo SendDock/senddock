@@ -8,13 +8,24 @@ services:
       redis:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgres://senddock:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/senddock?sslmode=disable
+      DATABASE_URL: postgres://${POSTGRES_APP_USER:-senddock_app}:${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}}@postgres:5432/senddock?sslmode=disable
+      MIGRATIONS_DATABASE_URL: postgres://senddock:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/senddock?sslmode=disable
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (min 32 chars)}
+      JWT_SECRET_PREVIOUS: ${JWT_SECRET_PREVIOUS:-}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      ENCRYPTION_KEYS: ${ENCRYPTION_KEYS:-}
       PORT: 8080
-      PUBLIC_URL: ${PUBLIC_URL:-}
       FRONTEND_URL: ${FRONTEND_URL:-}
-      SENDDOCK_LICENSE_KEY: ${SENDDOCK_LICENSE_KEY:-}
+      FRONTEND_DIST_PATH: ${FRONTEND_DIST_PATH:-/app/frontend/dist}
+      RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-}
+      WEBHOOK_ALLOWED_PORTS: ${WEBHOOK_ALLOWED_PORTS:-}
+      DISPOSABLE_DOMAINS_FILE: ${DISPOSABLE_DOMAINS_FILE:-}
+      SYSTEM_SMTP_HOST: ${SYSTEM_SMTP_HOST:-}
+      SYSTEM_SMTP_PORT: ${SYSTEM_SMTP_PORT:-}
+      SYSTEM_SMTP_USER: ${SYSTEM_SMTP_USER:-}
+      SYSTEM_SMTP_PASSWORD: ${SYSTEM_SMTP_PASSWORD:-}
+      SYSTEM_SMTP_FROM: ${SYSTEM_SMTP_FROM:-}
       SENDDOCK_LICENSE_ENDPOINT: ${SENDDOCK_LICENSE_ENDPOINT:-}
       SENDDOCK_WATCHTOWER_URL: ${SENDDOCK_WATCHTOWER_URL:-}
       SENDDOCK_WATCHTOWER_TOKEN: ${SENDDOCK_WATCHTOWER_TOKEN:-}
@@ -33,9 +44,12 @@ services:
     environment:
       POSTGRES_USER: senddock
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-senddock_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}}
       POSTGRES_DB: senddock
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./scripts/postgres/01-init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U senddock"]
       interval: 5s

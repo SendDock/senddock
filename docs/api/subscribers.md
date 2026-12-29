@@ -1,6 +1,11 @@
 # Subscribers API
 
-All endpoints require cookie authentication, and access is granted by workspace membership rather than project ownership: reads need the caller to be a member of the project's workspace, writes need the `subscribers.write` capability (roles `owner` and `admin`). Two endpoints are exceptions — [Bulk Import](#bulk-import) also accepts an API key, and the [Waitlist](#waitlist-public) endpoint is public and takes no authentication.
+Accepts both **cookie authentication** and **scoped API keys** (`Authorization: Bearer sk_...`):
+
+- **Reads** (`GET /subscribers`, `GET /tags`, `GET /fields`): require workspace membership (cookie) or the `subscribers:read` scope (API key).
+- **Writes** (`POST /subscribers`, `POST /subscribers/bulk`, `PATCH`/`DELETE /subscribers/{subscriberId}`, `POST /subscribers/import`, `PUT /subscribers/{subscriberId}/tags`): require the `subscribers.write` capability (roles `owner` and `admin`) or the `subscribers:write` scope (API key).
+- **Custom field definitions** (`POST`/`PATCH`/`DELETE /fields`): cookie auth only.
+- **[Waitlist](#waitlist-public)**: public, no authentication required.
 
 ## Add Subscriber
 
@@ -18,7 +23,7 @@ POST /api/v1/projects/{id}/subscribers
 }
 ```
 
-`status` is optional, defaults to `active`. Valid values: `active`, `pending`, `unsubscribed`. `pending` means the address registered but hasn't been confirmed; pending subscribers are excluded from broadcasts until set to `active` (there's no automatic confirmation link — activate them via [Update Status](#update-status) or the dashboard).
+`status` is optional, defaults to `active`. Valid values: `active`, `pending`, `unsubscribed`. `pending` means the address registered but hasn't been confirmed; pending subscribers are excluded from broadcasts until set to `active` (there's no automatic confirmation link — activate them via [Update Subscriber](#update-subscriber) or the dashboard).
 
 `fields` is optional — a map of [custom field](#custom-fields) values, validated against the project's field definitions. Unknown keys return `400`. `tags` is optional — an array of free-form labels (deduplicated and trimmed).
 
@@ -40,7 +45,7 @@ POST /api/v1/projects/{id}/subscribers
 }
 ```
 
-Returns `409 Conflict` if the email already exists in the project, or `400` if a custom field value fails validation.
+Returns `409 Conflict` if the email already exists in the project, or `400` if the email format, `status`, or a custom field value fails validation.
 
 ## List Subscribers
 
@@ -52,6 +57,8 @@ Optional filters, combinable:
 
 | Parameter | Description | Example |
 |-----------|-------------|---------|
+| `limit` | Page size (default `50`, max `100`) | `?limit=100` |
+| `offset` | Pagination offset (default `0`) | `?offset=50` |
 | `status` | Filter by status: `active`, `pending`, `unsubscribed` | `?status=active` |
 | `tag` | Only subscribers carrying this tag | `?tag=vip` |
 | `newsletter_id` | Only opted-in members of this [newsletter](/api/newsletters) | `?newsletter_id=...` |
@@ -73,7 +80,7 @@ Optional filters, combinable:
 POST /api/v1/projects/{id}/subscribers/import
 ```
 
-Imports many subscribers at once with per-row validation. Accepts both cookie auth and API key auth.
+Imports many subscribers at once with per-row validation. Accepts both cookie auth (`subscribers.write`) and API key auth (`subscribers:write`).
 
 ### Request body
 
@@ -130,9 +137,9 @@ Syntax validation is always on — addresses without a valid `local@domain.tld` 
 | `no_mx` | Rows whose domain resolves to nothing — no MX record and no A/AAAA fallback (only counted when `validate_mx=true`). |
 | `disposable` | Rows whose domain is on the disposable block-list (only counted when `validate_disposable=true`). |
 | `suppressed` | Rows whose email is on the project's [suppression list](./suppressions); skipped without insert. |
-| `rejected` | Per-row breakdown of every row that didn't make it: `{email, name, reason}`. `reason` is one of `syntax_invalid`, `no_mx`, `disposable`, `suppressed`, `duplicate`. |
+| `rejected` | Per-row breakdown of every row that didn't make it: `{email, name, reason}`. `reason` is one of `syntax_invalid`, `no_mx`, `disposable`, `suppressed`, `duplicate`, or a custom-field validation message (`field validation failed: ...`). |
 
-The five reject categories sum with `imported` to the input count, so the result is exhaustive — every row your client sent is accounted for.
+Every row that was not imported appears in `rejected`; when no rows fail custom-field validation, the five reject counters plus `imported` sum to the input count. Each imported row dispatches a `subscriber.created` webhook event.
 
 ## Bulk Action
 
@@ -148,7 +155,7 @@ Apply the same operation to many existing subscribers — the dashboard uses thi
 {
   "action": "update_status",
   "status": "unsubscribed",
-  "subscriber_ids": ["01H...", "01H..."]
+  "subscriber_ids": ["550e8400-e29b-41d4-a716-446655440000", "550e8400-e29b-41d4-a716-446655440001"]
 }
 ```
 
@@ -156,33 +163,33 @@ Apply the same operation to many existing subscribers — the dashboard uses thi
 |---|---|---|---|
 | `action` | string | yes | One of `delete`, `update_status`, `add_tags`, `remove_tags`, `add_newsletter`, `remove_newsletter`. |
 | `subscriber_ids` | string[] | yes | Non-empty list of subscriber UUIDs. |
-| `status` | string | required for `update_status` | One of `active`, `pending`, `unsubscribed`. |
+| `status` | string | required for `update_status` | One of `active`, `pending`, `unsubscribed`. When set to `unsubscribed`, each updated subscriber is added to the project [suppression list](./suppressions) (`reason = unsubscribe`) and dispatches `subscriber.unsubscribed`. |
 | `tags` | string[] | required for `add_tags` / `remove_tags` | Non-empty list of tags to add to or remove from every selected subscriber. |
 | `newsletter_id` | string | required for `add_newsletter` / `remove_newsletter` | The [newsletter](/api/newsletters) to add every selected subscriber to (clearing any opt-out) or remove them from. |
 
-Cookie auth only (the role must have `subscribers.write`). For ingesting fresh rows, use [Bulk Import](#bulk-import) — that endpoint takes raw `email`/`name` rows and accepts API keys; this one operates on already-stored subscriber ids.
+Requires cookie auth (`subscribers.write` capability) or an API key with the `subscribers:write` scope. For ingesting fresh rows, use [Bulk Import](#bulk-import) — this endpoint operates on already-stored subscriber ids.
 
 **Response** `200 OK` with `{"message":"success"}`. Subscriber ids that don't belong to the project are silently skipped.
 
-## Update Status
+## Update Subscriber
 
 ```
 PATCH /api/v1/projects/{id}/subscribers/{subscriberId}
 ```
 
-```json
-{"status": "unsubscribed"}
-```
-
-Valid values: `active`, `pending`, `unsubscribed`. When set to `unsubscribed`, the `unsubscribed_at` timestamp is recorded.
-
-The same endpoint also updates [custom field](#custom-fields) values — pass `fields` instead of (or alongside) `status`:
+Updates a subscriber's `name`, `status`, and/or [custom field](#custom-fields) values — send any combination of the three:
 
 ```json
-{"fields": {"plan_tier": "team"}}
+{
+  "name": "Jane Doe",
+  "status": "active",
+  "fields": {"plan_tier": "team"}
+}
 ```
 
-`fields` **replaces** the subscriber's stored values. Values are validated against the project's field definitions; unknown keys return `400`.
+Valid `status` values: `active`, `pending`, `unsubscribed`. When set to `unsubscribed`, the `unsubscribed_at` timestamp is recorded, the address is added to the project [suppression list](./suppressions) (`reason = unsubscribe`), and `subscriber.unsubscribed` is dispatched.
+
+`name` is trimmed server-side. `fields` **replaces** the subscriber's stored custom field values and is validated against the project's field definitions (unknown keys return `400`). Sending an empty body (none of `name`, `status`, `fields`) returns `400`.
 
 ## Custom Fields
 
@@ -191,7 +198,7 @@ Custom fields are typed, project-scoped attributes stored on each subscriber bey
 Custom fields work in **two steps** — this is the part that trips people up:
 
 1. **Define the field once, at the project level** (`POST /projects/{id}/fields`). This is what "applies to every subscriber" — it declares a typed column available across the whole project. There is no per-subscriber field creation.
-2. **Set the value per subscriber** through the `fields` map on the [Add Subscriber](#add-subscriber), [Bulk Import](#bulk-import) or [Update](#update-status) endpoints. There is **no** separate "add value" endpoint — values ride along with the subscriber write.
+2. **Set the value per subscriber** through the `fields` map on the [Add Subscriber](#add-subscriber), [Bulk Import](#bulk-import) or [Update Subscriber](#update-subscriber) endpoints. There is **no** separate "add value" endpoint — values ride along with the subscriber write.
 
 A value for a key that has no definition is rejected with `400` (no schema drift). So always create the definition first, then write values.
 
@@ -321,8 +328,8 @@ Public endpoint — no authentication required. Designed for landing page waitli
 - `template_id` must reference an `email`-type template (page templates are reserved for unsubscribe pages); the subscriber's address is available to it as `{{email}}`
 - If `template_id` is provided, sends that template as a confirmation email
 - `template_id` is optional — omit it to just collect the email without sending a confirmation. The email is informational: it does **not** activate the subscriber.
-- Returns `409` if the email is already on the waitlist
-- Rate limited (100 requests/min per IP)
+- Returns `400` if the email or project ID is invalid, `404` if the project does not exist, and `409` if the email is already on the waitlist
+- Subject to the global per-IP rate limit (default 600 requests/min per IP, configurable via `RATE_LIMIT_PER_MINUTE`)
 - Email format is validated
 
 **Response**

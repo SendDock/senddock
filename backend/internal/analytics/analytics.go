@@ -140,23 +140,9 @@ func (h *Handler) Overview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var subIDs []uuid.UUID
-	segmentID := strings.TrimSpace(r.URL.Query().Get("segment_id"))
-	if segmentID != "" {
-		ids, err := h.segmentSubscriberIDs(r.Context(), projectID, segmentID)
-		if err != nil {
-			if errors.Is(err, sql.ErrNoRows) {
-				writeError(w, http.StatusNotFound, "segment not found")
-				return
-			}
-			if errors.Is(err, segments.ErrInvalidPredicate) {
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			writeError(w, http.StatusBadRequest, "invalid segment_id")
-			return
-		}
-		subIDs = ids
+	subIDs, segmentID, ok := h.parseSegmentParam(w, r, projectID)
+	if !ok {
+		return
 	}
 
 	overview, err := h.computeOverview(r.Context(), projectID, from, to, granularity, subIDs, newsletterID)

@@ -9,12 +9,13 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 )
 
 const createAPIKey = `-- name: CreateAPIKey :one
-INSERT INTO api_keys (project_id, name, key_hash, key_prefix)
-VALUES ($1, $2, $3, $4)
-RETURNING id, project_id, name, key_hash, key_prefix, last_used_at, created_at
+INSERT INTO api_keys (project_id, name, key_hash, key_prefix, scopes)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, project_id, name, key_hash, key_prefix, last_used_at, created_at, scopes
 `
 
 type CreateAPIKeyParams struct {
@@ -22,6 +23,7 @@ type CreateAPIKeyParams struct {
 	Name      string
 	KeyHash   string
 	KeyPrefix string
+	Scopes    []string
 }
 
 func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (ApiKey, error) {
@@ -30,6 +32,7 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (Api
 		arg.Name,
 		arg.KeyHash,
 		arg.KeyPrefix,
+		pq.Array(arg.Scopes),
 	)
 	var i ApiKey
 	err := row.Scan(
@@ -40,6 +43,7 @@ func (q *Queries) CreateAPIKey(ctx context.Context, arg CreateAPIKeyParams) (Api
 		&i.KeyPrefix,
 		&i.LastUsedAt,
 		&i.CreatedAt,
+		pq.Array(&i.Scopes),
 	)
 	return i, err
 }
@@ -59,7 +63,7 @@ func (q *Queries) DeleteAPIKey(ctx context.Context, arg DeleteAPIKeyParams) erro
 }
 
 const getAPIKeyByHash = `-- name: GetAPIKeyByHash :one
-SELECT id, project_id, name, key_hash, key_prefix, last_used_at, created_at FROM api_keys WHERE key_hash = $1
+SELECT id, project_id, name, key_hash, key_prefix, last_used_at, created_at, scopes FROM api_keys WHERE key_hash = $1
 `
 
 func (q *Queries) GetAPIKeyByHash(ctx context.Context, keyHash string) (ApiKey, error) {
@@ -73,12 +77,13 @@ func (q *Queries) GetAPIKeyByHash(ctx context.Context, keyHash string) (ApiKey, 
 		&i.KeyPrefix,
 		&i.LastUsedAt,
 		&i.CreatedAt,
+		pq.Array(&i.Scopes),
 	)
 	return i, err
 }
 
 const listAPIKeysByProject = `-- name: ListAPIKeysByProject :many
-SELECT id, project_id, name, key_hash, key_prefix, last_used_at, created_at FROM api_keys
+SELECT id, project_id, name, key_hash, key_prefix, last_used_at, created_at, scopes FROM api_keys
 WHERE project_id = $1
 ORDER BY created_at DESC
 `
@@ -100,6 +105,7 @@ func (q *Queries) ListAPIKeysByProject(ctx context.Context, projectID uuid.UUID)
 			&i.KeyPrefix,
 			&i.LastUsedAt,
 			&i.CreatedAt,
+			pq.Array(&i.Scopes),
 		); err != nil {
 			return nil, err
 		}
@@ -121,4 +127,37 @@ UPDATE api_keys SET last_used_at = NOW() WHERE id = $1
 func (q *Queries) UpdateAPIKeyLastUsed(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.ExecContext(ctx, updateAPIKeyLastUsed, id)
 	return err
+}
+
+const updateAPIKeyScopes = `-- name: UpdateAPIKeyScopes :one
+UPDATE api_keys
+SET scopes = $1
+WHERE id = $2 AND project_id = $3
+RETURNING id, project_id, name, key_hash, key_prefix, last_used_at, created_at, scopes
+`
+
+type UpdateAPIKeyScopesParams struct {
+	Scopes    []string
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+}
+
+func (q *Queries) UpdateAPIKeyScopes(ctx context.Context, arg UpdateAPIKeyScopesParams) (ApiKey, error) {
+	row := q.db.QueryRowContext(ctx, updateAPIKeyScopes,
+		pq.Array(arg.Scopes),
+		arg.ID,
+		arg.ProjectID,
+	)
+	var i ApiKey
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Name,
+		&i.KeyHash,
+		&i.KeyPrefix,
+		&i.LastUsedAt,
+		&i.CreatedAt,
+		pq.Array(&i.Scopes),
+	)
+	return i, err
 }

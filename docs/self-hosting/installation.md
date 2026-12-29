@@ -45,7 +45,7 @@ The official `ghcr.io/senddock/senddock` image is built for both **`linux/amd64`
 ::: warning Don't expect to send real emails from a laptop
 Most residential ISPs block outbound SMTP ports (25, 465, 587) at the network edge to prevent spam botnets. A SendDock instance on your home network cannot deliver mail through any external SMTP provider — including Gmail, SES, Mailgun, or your own Mailcow if it lives elsewhere. **SendDock in production must run on a cloud server (DigitalOcean, Hetzner, AWS, etc.) where outbound SMTP is unblocked.**
 
-For local development and evaluation, ship `make mail` (or any other [Mailpit](https://mailpit.axllent.org/)-like catcher) and configure SendDock to talk to it on `localhost:1025`. See the [SMTP guide](/guide/smtp) for the workaround details.
+For local development and evaluation, run a catcher like [Mailpit](https://mailpit.axllent.org/) and point SendDock at it on `localhost:1025` — the [SMTP guide](/guide/smtp) has the exact command, including the two flags Mailpit needs before it will accept a send.
 :::
 
 ---
@@ -80,16 +80,20 @@ The installer is the canonical [`scripts/setup.sh`](https://github.com/SendDock/
 The fastest path on non-Ubuntu hosts, or when you want to see exactly what's being deployed.
 
 ```bash
-mkdir senddock && cd senddock
+mkdir -p senddock/scripts/postgres && cd senddock
 curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/docker-compose.image.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/SendDock/senddock/main/scripts/postgres/01-init-roles.sh -o scripts/postgres/01-init-roles.sh
+chmod 755 scripts/postgres/01-init-roles.sh
 ```
 
 Create `.env` next to it:
 
 ```bash
 cat > .env <<EOF
-POSTGRES_PASSWORD=$(openssl rand -base64 32)
+POSTGRES_PASSWORD=$(openssl rand -hex 24)
+POSTGRES_APP_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
+ENCRYPTION_KEY=$(openssl rand -hex 32)
 SENDDOCK_PORT=8080
 EOF
 ```
@@ -109,23 +113,47 @@ The snippet above is the minimum to boot. Below is the complete reference — pa
 ```bash
 # === REQUIRED ===
 
-# Postgres password — generate with: openssl rand -base64 32
-POSTGRES_PASSWORD=change-me-openssl-rand-base64-32
+# Postgres password — generate with: openssl rand -hex 24 (hex avoids URL-breaking '/' chars)
+POSTGRES_PASSWORD=change-me-openssl-rand-hex-24
 
 # JWT signing secret (min 32 chars) — generate with: openssl rand -hex 32
 JWT_SECRET=change-me-openssl-rand-hex-32
 
 # === OPTIONAL ===
 
+# Separate password for the DML-only runtime Postgres role (senddock_app).
+# Defaults to POSTGRES_PASSWORD when unset.
+# POSTGRES_APP_PASSWORD=change-me-openssl-rand-hex-24
+# Set POSTGRES_APP_USER=senddock if upgrading an existing pre-v0.9 Postgres volume
+# initialized before the split-role init script.
+# POSTGRES_APP_USER=senddock_app
+
+# Dedicated key for encrypting stored SMTP/IMAP credentials and license keys (min 32 chars).
+# Falls back to JWT_SECRET with a startup warning if unset. See /self-hosting/rotating-secrets.
+# ENCRYPTION_KEY=change-me-openssl-rand-hex-32
+# Comma-separated keyring (newest first) for zero-downtime key rotation:
+# ENCRYPTION_KEYS=
+# Optional previous JWT_SECRET for a short grace window on unsubscribe and click links:
+# JWT_SECRET_PREVIOUS=
+
 # Host port to expose. The container always listens on 8080 internally.
 # SENDDOCK_PORT=8080
 
-# Pro / Team license: activate it from the dashboard under Instance -> License.
-# It's stored in the database. The legacy SENDDOCK_LICENSE_KEY env var (removed
-# in v0.9) is no longer needed and is not part of a fresh install.
+# Pro / Team license: activate it from the dashboard under Instance -> License
+# (or via `senddock-cli license activate`). It's stored encrypted in the database.
 
-# Per-IP request cap, rolling 60s window. Default 600. Only enforced with Redis.
+# Per-IP request cap, fixed 60s window. Default 600. Only enforced with Redis.
 # RATE_LIMIT_PER_MINUTE=600
+
+# Comma-separated TCP ports allowed for outbound webhooks (default: 80,443).
+# WEBHOOK_ALLOWED_PORTS=80,443
+
+# Optional system SMTP relay to enable email-based password reset on /forgot-password.
+# SYSTEM_SMTP_HOST=
+# SYSTEM_SMTP_PORT=587
+# SYSTEM_SMTP_USER=
+# SYSTEM_SMTP_PASSWORD=
+# SYSTEM_SMTP_FROM=
 
 # Watchtower integration for one-click updates from the dashboard.
 # Both must be set together. See ./updating.md#one-click-updates-from-the-dashboard-watchtower
@@ -134,15 +162,15 @@ JWT_SECRET=change-me-openssl-rand-hex-32
 
 # === ADVANCED (escape hatches — rarely needed) ===
 
-# Override the Lemon Squeezy license endpoint. Production default works for everyone.
+# Override the Lemon Squeezy license endpoint (licensedev builds only).
 # SENDDOCK_LICENSE_ENDPOINT=https://api.lemonsqueezy.com/v1
 
 # Override the path the binary serves the SPA from. The official image already
 # sets this correctly inside the container — only touch it for custom builds.
 # FRONTEND_DIST_PATH=/app/frontend/dist
 
-# Path to a newline-separated list of disposable email domains. Replaces the
-# built-in list (does not extend it).
+# Path to a newline-separated list of disposable email domains. Extends the
+# built-in list (adds domains on top of the embedded list).
 # DISPOSABLE_DOMAINS_FILE=/etc/senddock/disposable.txt
 ```
 
@@ -162,7 +190,7 @@ If you want the dashboard's **"Update now"** button to work (so you never have t
 | valid Pro key | Pro tier — adds [Deliverability](/guide/deliverability), the [Report builder](/guide/reports) and the [audit log](/guide/audit-log). |
 | valid Team key | Team tier — Pro features plus [multi-user workspaces with roles](/guide/members) and admin user creation. |
 
-The image is the same in all cases; the license just toggles the gated routes. On self-hosted you **activate the key from the dashboard** under **Instance → License** ([Instance settings](/guide/instance-settings#pro-license)) — it's stored in the database and applies immediately. The `SENDDOCK_LICENSE_KEY` env var still works but is deprecated (imported once on boot, removed in v0.9). Read the full tier matrix on the [pricing page](https://senddock.dev/#pricing) or in [Configuration → Plans and licensing](/self-hosting/configuration#plans-and-licensing).
+The image is the same in all cases; the license just toggles the gated routes. On self-hosted you **activate the key from the dashboard** under **Instance → License** ([Instance settings](/guide/instance-settings#pro-license)) — it's stored in the database and applies immediately. Read the full tier matrix on the [pricing page](https://senddock.dev/pricing/) or in [Configuration → Plans and licensing](/self-hosting/configuration#plans-and-licensing).
 
 ### Pinning a version in production
 
@@ -171,7 +199,7 @@ The image is the same in all cases; the license just toggles the gated routes. O
 ```yaml
 services:
   senddock:
-    image: ghcr.io/senddock/senddock:0.8.2
+    image: ghcr.io/senddock/senddock:0.9.0
 ```
 
 See available tags on [GHCR](https://github.com/SendDock/senddock/pkgs/container/senddock). Only versioned tags (`X.Y.Z`, `X.Y`, `X`) and `:latest` are public — pre-release builds (`:dev`) live in a separate, private package and are not intended for end users.
@@ -180,16 +208,25 @@ See available tags on [GHCR](https://github.com/SendDock/senddock/pkgs/container
 
 ## Option 3: Dokploy
 
-A SendDock template is [pending review in the Dokploy marketplace](https://github.com/Dokploy/templates/pull/821). Until it lands, deploy via Dokploy's **Docker Compose** type:
+SendDock is in the Dokploy template marketplace — [dokploy.com/templates/senddock](https://dokploy.com/templates/senddock). Dokploy creates the SendDock, Postgres and Redis services, generates `POSTGRES_PASSWORD` and `JWT_SECRET`, adds the volumes and routes your domain through Traefik:
+
+1. Install Dokploy on your server if you haven't already.
+2. In your Dokploy panel, open a project and click **Create Service → Template**.
+3. Search for SendDock and click **Create** — Dokploy configures the domain, the environment variables and the volumes for you.
+4. Deploy.
+
+Dokploy templates pin a specific release tag (matching the version shown in the gallery). To jump to a newer SendDock version later, update the image tag on the `senddock` service in Dokploy and click **Redeploy**.
+
+To manage the stack yourself instead — pinning a version, adding the Watchtower override, or editing the compose by hand — use Dokploy's **Docker Compose** service type:
 
 1. **Dokploy → Project → Create Service → Docker Compose**
-2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower) if you want the dashboard's "Update now" button to work directly from SendDock.
-3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). The public URL is set from the dashboard after first boot.
+2. Paste the contents of [`docker-compose.image.yml`](https://github.com/SendDock/senddock/blob/main/docker-compose.image.yml). Because Dokploy raw compose does not include the local `./scripts/postgres/01-init-roles.sh` file, remove that bind-mount line from the `postgres` service — `entrypoint.sh` automatically provisions `senddock_app` via `senddock-cli migrate ensure-role` on boot (or set `POSTGRES_APP_USER=senddock` to use the single role). Optionally append the Watchtower override block from [Updating → One-click updates](./updating#one-click-updates-from-the-dashboard-watchtower).
+3. Fill the env vars in Dokploy's UI: `POSTGRES_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY` (and `SENDDOCK_WATCHTOWER_TOKEN` if you added the override). Use `openssl rand -hex 24` for Postgres passwords so no `/` breaks the connection URI. The public URL is set from the dashboard after first boot.
 4. Map the service's port 8080 to your domain via Dokploy's Traefik integration.
 5. Deploy.
 
 ::: tip Updates without Watchtower
-Even without the Watchtower block, updating is one click: in Dokploy, hit **Redeploy** on the SendDock service. Dokploy pulls `ghcr.io/senddock/senddock:latest` and recreates the container. Postgres + Redis volumes are preserved. The dashboard's update modal will surface a "rebuild from your panel" prompt when a new version is available — the bare-Docker command shown there is a fallback, not the path you should use under Dokploy.
+Even without the Watchtower block, updating is simple: in Dokploy, update the image tag on the SendDock service (if pinned) and hit **Redeploy**. Dokploy pulls the image and recreates the container. Postgres + Redis volumes are preserved. The dashboard's update modal will surface a "rebuild from your panel" prompt when a new version is available — the bare-Docker command shown there is a fallback, not the path you should use under Dokploy.
 :::
 
 ---
@@ -204,7 +241,7 @@ cd senddock
 cp .env.production.example .env
 # edit .env and set the two required values:
 #   JWT_SECRET        -> openssl rand -hex 32
-#   POSTGRES_PASSWORD -> openssl rand -base64 32
+#   POSTGRES_PASSWORD -> openssl rand -hex 24
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
@@ -230,17 +267,17 @@ The result is the **Core only** — Pro features (Deliverability, Reports, Audit
 
 | Service | Description |
 |---------|-------------|
-| `senddock` | The SendDock binary (Go API + Vue frontend) on port 8080 |
+| `senddock` (or `app` in `docker-compose.prod.yml`) | The SendDock binary (Go API + Vue frontend) on port 8080 |
 | `postgres` | PostgreSQL 17+ database (named volume `pgdata`) |
 | `redis` | Redis 7+ for caching and rate limits (named volume `redisdata`) |
 
-Migrations run inside the `senddock` container's entrypoint on every start, against the existing database. Goose deduplicates already-applied migrations, so restarts and updates never replay them.
+Migrations run inside the app container's entrypoint on every start, against the existing database. Goose deduplicates already-applied migrations, so restarts and updates never replay them.
 
 ---
 
 ## Custom port or domain
 
-The `.env` you created controls both:
+The `.env` you created controls the host port:
 
 ```bash
 SENDDOCK_PORT=8080
@@ -355,7 +392,7 @@ If you prefer not to use Docker at all:
 
 ### Requirements
 
-- Go 1.25+
+- Go 1.27+
 - Node.js 20+
 - PostgreSQL 17+ (with the `pg_trgm` extension — auto-enabled by the migration on first start)
 - Redis 7+
@@ -365,16 +402,17 @@ If you prefer not to use Docker at all:
 
 ```bash
 cd frontend && npm ci && npm run build && cd ..
-cd backend && make build
+cd backend && cp .env.example .env
+# edit backend/.env and set DATABASE_URL, JWT_SECRET, ENCRYPTION_KEY
+make build
 ```
 
 ### Run
 
 ```bash
 cd backend
-cp .env.example .env
-# fill DATABASE_URL, JWT_SECRET
 make migrate
+set -a && source .env && set +a
 ./bin/senddock
 ```
 

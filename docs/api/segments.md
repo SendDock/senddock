@@ -1,6 +1,6 @@
 # Segments API
 
-Segments are saved filters over your subscribers, evaluated fresh on every use (no materialized membership). A broadcast can target a segment instead of "all active subscribers". Cookie auth required; mutations need the `subscribers.write` role capability. Part of the free Core.
+Segments are saved filters over your subscribers, evaluated fresh on every use (no materialized membership). A broadcast can target a segment instead of "all active subscribers". Accepts both cookie auth (mutations need `subscribers.write`) and scoped API keys (`segments:read` for listing/preview, `segments:write` for mutations and preview). Part of the free Core.
 
 See the [Segments guide](/guide/segments) for concepts and examples.
 
@@ -25,7 +25,7 @@ A segment stores a `predicate` — a match mode plus a list of rules:
 |---|---|---|
 | `status` | `eq`, `neq` | `active` / `pending` / `unsubscribed` |
 | `tags` | `includes_any`, `includes_all`, `excludes` | array of tags |
-| `custom.KEY` | `eq`, `neq`, `contains`, `gt`, `lt` | value matching the field type (`gt`/`lt` are numeric) |
+| `custom.KEY` | `eq`, `neq`, `contains`, `gt`, `lt` | value matching the field type (`gt`/`lt` accept numbers or `YYYY-MM-DD` dates) |
 
 `custom.KEY` rules read [custom field](/api/subscribers#custom-fields) values. An unknown field name or operator returns `400`.
 

@@ -92,12 +92,12 @@ async function loadCurrentTab() {
         if (tab.value === 'overview') {
             overview.value = await analytics.overview(props.project.id, fromISO.value, toISO.value, selectedSegment.value || undefined, selectedNewsletter.value || undefined)
         } else if (tab.value === 'campaigns') {
-            const res = await analytics.campaigns(props.project.id, fromISO.value, toISO.value, selectedNewsletter.value || undefined)
+            const res = await analytics.campaigns(props.project.id, fromISO.value, toISO.value, selectedSegment.value || undefined, selectedNewsletter.value || undefined)
             campaigns.value = res.campaigns
         } else if (tab.value === 'audience') {
-            audience.value = await analytics.audience(props.project.id, fromISO.value, toISO.value)
+            audience.value = await analytics.audience(props.project.id, fromISO.value, toISO.value, selectedSegment.value || undefined)
         } else if (tab.value === 'engagement') {
-            engagement.value = await analytics.engagement(props.project.id, fromISO.value, toISO.value, selectedNewsletter.value || undefined)
+            engagement.value = await analytics.engagement(props.project.id, fromISO.value, toISO.value, selectedSegment.value || undefined, selectedNewsletter.value || undefined)
         } else if (tab.value === 'deliverability') {
             if (!licenseStore.allowsPro) return
             const [dh, pv] = await Promise.all([
@@ -153,7 +153,7 @@ async function viewCampaign(c: CampaignStat) {
 }
 
 function exportCsv() {
-    window.open(analytics.exportUrl(props.project.id), '_blank')
+    window.open(analytics.exportUrl(props.project.id, fromISO.value, toISO.value, selectedSegment.value || undefined, selectedNewsletter.value || undefined), '_blank')
 }
 
 function fmtBucket(iso: string): string {
@@ -298,9 +298,9 @@ onMounted(async () => {
             </div>
         </div>
 
-        <div class="flex gap-1 border-b border-zinc-800 mb-6">
+        <div class="flex gap-1 border-b border-zinc-800 mb-6 overflow-x-auto">
             <button v-for="t in TABS" :key="t.key" @click="switchTab(t.key)"
-                :class="['px-4 py-2 text-sm font-medium border-b-2 -mb-px transition flex items-center gap-1.5',
+                :class="['px-4 py-2 text-sm font-medium border-b-2 -mb-px transition flex items-center gap-1.5 shrink-0 whitespace-nowrap',
                     tab === t.key ? 'border-emerald-500 text-white' : 'border-transparent text-zinc-300 hover:text-white']">
                 {{ t.label }}
                 <span v-if="t.pro" class="text-[9px] font-semibold tracking-wider uppercase px-1 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30">Pro</span>

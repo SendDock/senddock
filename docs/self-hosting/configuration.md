@@ -39,13 +39,68 @@ The email-logs search uses GIN indexes on `pg_trgm`. The migration `202605281931
 If migration fails with `permission denied to create extension "pg_trgm"`, your DB user lacks privileges. Either run `CREATE EXTENSION pg_trgm;` once as superuser, or grant `CREATE` on the schema to the SendDock user.
 :::
 
+### Database roles
+
+For least privilege, SendDock supports splitting **migration** (DDL) and **runtime** (DML-only) PostgreSQL roles:
+
+- `MIGRATIONS_DATABASE_URL` — used only by `entrypoint.sh` to run `goose` migrations on startup, then unset before `exec ./senddock`.
+- `DATABASE_URL` — used by the SendDock runtime process for normal queries (`SELECT`, `INSERT`, `UPDATE`, `DELETE` only).
+
+If `MIGRATIONS_DATABASE_URL` is unset, migrations fall back to `DATABASE_URL` — existing single-role deployments keep working with no changes.
+
+On deployments using the bundled `docker-compose.image.yml` or `docker-compose.prod.yml`, `scripts/postgres/01-init-roles.sh` (fresh volumes) and `senddock-cli migrate ensure-role` inside `entrypoint.sh` (upgraded pre-v0.9 volumes) automatically create the non-superuser `senddock_app` role with DML-only grants and default privileges for future migrations.
+
+If you need to provision `senddock_app` manually on an **existing Compose/Dokploy database** (where the database `senddock` already exists and is owned by `senddock`), connect as `senddock` and run:
+
+```sql
+CREATE ROLE senddock_app LOGIN PASSWORD 'replace-with-app-password' NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+
+GRANT CONNECT ON DATABASE senddock TO senddock_app;
+GRANT USAGE ON SCHEMA public TO senddock_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO senddock_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO senddock_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO senddock_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO senddock_app;
+```
+
+For a **brand-new external PostgreSQL** server (RDS, Neon, Supabase, self-managed Postgres), run once as a superuser or database admin:
+
+```sql
+CREATE ROLE senddock_migrate LOGIN PASSWORD 'replace-with-migrate-password' NOSUPERUSER NOCREATEDB NOCREATEROLE;
+CREATE ROLE senddock_app     LOGIN PASSWORD 'replace-with-app-password'     NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+
+CREATE DATABASE senddock OWNER senddock_migrate;
+\connect senddock
+
+GRANT CONNECT ON DATABASE senddock TO senddock_app;
+GRANT USAGE ON SCHEMA public TO senddock_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO senddock_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO senddock_app;
+
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock_migrate IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO senddock_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE senddock_migrate IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO senddock_app;
+```
+
+Then configure both connection strings:
+
+```bash
+MIGRATIONS_DATABASE_URL=postgres://senddock_migrate:<migrate-password>@host:5432/senddock?sslmode=require
+DATABASE_URL=postgres://senddock_app:<app-password>@host:5432/senddock?sslmode=require
+```
+
 ## Redis
 
-Redis powers three things:
+Redis powers the instance's rate limits and caches:
 
-1. **Global per-IP rate limiter.** `600` requests per rolling 60s window by default (every HTTP endpoint except `/health`). Tune with [`RATE_LIMIT_PER_MINUTE`](/guide/environment#optional).
+1. **Global per-IP rate limiter.** `600` requests per fixed 60s window by default (every HTTP endpoint except `/health`, `/metrics`, `/.well-known/security.txt`, and `/security.txt`). Tune with [`RATE_LIMIT_PER_MINUTE`](/guide/environment#optional).
 2. **Per-project rate limits on the sending endpoints** — `/send` (60 req/min), `/send/batch` (10 req/min), `/broadcast` (5 req/hour). These are hard-coded.
-3. **Cache for the GitHub releases response** that drives the "update available" badge in the dashboard.
+3. **Per-account auth brute-force lockouts** — `/api/v1/auth/login` (10 attempts / 15m), `/api/v1/auth/2fa` (10 / 15m), and `/api/v1/auth/forgot-password` (5 / 15m).
+4. **Caches** — GitHub releases response (drives the "update available" badge), template library manifest, and email stats summaries.
 
 The development compose exposes Redis on host port `6380`. The production composes keep it on the internal Docker network only — the binary talks to it on the standard `6379`.
 
@@ -59,15 +114,21 @@ The bundled production composes already ship Redis. Only unset `REDIS_URL` for e
 
 Before exposing to the internet:
 
-- [ ] Generate `JWT_SECRET` from `openssl rand -hex 32` (or `base64 48`) — used for JWT signing **and** the HMAC on click-tracking URLs. Min 32 chars.
-- [ ] Set `POSTGRES_PASSWORD` to the output of `openssl rand -base64 32` — the production composes refuse to start without it, so there is no default to forget
+- [ ] Generate `JWT_SECRET` from `openssl rand -hex 32` (min 32 chars) — used for JWT signing and signed email links
+- [ ] Generate a separate `ENCRYPTION_KEY` from `openssl rand -hex 32` (min 32 chars) for SMTP/IMAP credentials and license keys at rest — see [Rotating Secrets](/self-hosting/rotating-secrets)
+- [ ] Set `POSTGRES_PASSWORD` to the output of `openssl rand -hex 24` — the production composes refuse to start without it, so there is no default to forget (hex avoids `/` characters in Postgres connection URIs)
 - [ ] Set your public HTTPS domain under **Instance** in the dashboard (drives unsubscribe + tracking links inside outgoing emails, and the CORS origin)
 - [ ] Put SendDock behind HTTPS — `Secure: true` is set on auth cookies when the resolved URL starts with `https://`
 - [ ] Keep Redis enabled (it ships in the production composes); without it every rate limit is a no-op
-- [ ] Enable **two-factor authentication** on every account from **Settings → Account** — see [Your account & security](/guide/account#two-factor-authentication)
+- [ ] Enable **two-factor authentication** on every account from the sidebar's **Account** link — see [Your account & security](/guide/account#two-factor-authentication)
 - [ ] On Team workspaces, give each human a least-privilege role (`viewer` / `developer` / `admin`) instead of `owner`
+- [ ] Keep **Allow private network destinations** off under **Instance** unless you intentionally connect to an internal SMTP/IMAP/webhook host, and keep `WEBHOOK_ALLOWED_PORTS` restricted to the ports you need (defaults to `80,443`)
 - [ ] Set up Postgres backups before going live — see [Backups & Recovery](/self-hosting/backups)
 - [ ] Keep SendDock updated — the dashboard surfaces a yellow badge when a new release is available
+
+::: info Continuous isolation testing
+Cross-project and cross-workspace isolation — along with the Team role capability matrix (`owner`, `admin`, `developer`, `viewer`) and route-level coverage derived directly from the HTTP router — is continuously tested in CI against PostgreSQL on every pull request.
+:::
 
 If anything misbehaves after going live, see [Troubleshooting](/self-hosting/troubleshooting).
 
@@ -75,10 +136,10 @@ If anything misbehaves after going live, see [Troubleshooting](/self-hosting/tro
 
 SendDock is open-core: the AGPL-3.0 **Community** edition does everything most one-person operations need, and two paid tiers (**Pro** and **Team**) add deliverability, reporting and team collaboration. Throughout these docs **Core** means the free feature set — everything in the Community tier, available with no key. The dashboard labels the three tiers **Free**, **Pro** and **Team** (the "Free" plan is the Community edition); the table below writes it as "Community (Free)". Paid tiers are unlocked with a license key validated against [Lemon Squeezy](https://lemonsqueezy.com).
 
-On a **self-hosted** instance you activate that key from the dashboard, under **Instance → License** — it's stored encrypted in the database and applies immediately, no restart. See [Instance settings → Pro license](/guide/instance-settings#pro-license). The legacy `SENDDOCK_LICENSE_KEY` environment variable still works but is **deprecated**: if set, it's imported into the database once on boot and support for it is removed in v0.9. On the **cloud** deployment the environment owns the key.
+On a **self-hosted** instance you activate that key from the dashboard, under **Instance → License** — it's stored encrypted in the database and applies immediately, no restart. See [Instance settings → Pro license](/guide/instance-settings#pro-license). On the **cloud** deployment (`CLOUD=true`) the environment owns the key.
 
 ::: info Self-hosted prices below are flat per instance
-The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/#pricing) is live and priced separately on a per-subscriber tier basis (Free up to 2,000, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
+The `$9` and `$29` prices on this page are the **self-hosted** rates — one license per SendDock instance, unlimited subscribers, unlimited sends. The [managed cloud at senddock.dev](https://senddock.dev/pricing/) is live and priced separately by managed capacity tier (Free up to 2,000 subscribers, then $19 / $49 / $129 per month) because we operate the platform for you. BYO SMTP applies to both — neither path charges per send.
 :::
 
 ### What each tier unlocks
@@ -86,20 +147,19 @@ The `$9` and `$29` prices on this page are the **self-hosted** rates — one lic
 | Capability | Community (Free) | Pro ($9 / mo, $90 / yr) | Team ($29 / mo, $290 / yr) |
 |---|---|---|---|
 | Single user, multiple workspaces | ✓ | ✓ | ✓ |
-| Subscribers, templates, broadcasts | ✓ | ✓ | ✓ |
+| Subscribers, templates, segments, tags, newsletters, broadcasts | ✓ | ✓ | ✓ |
 | BYO SMTP, unlimited sends | ✓ | ✓ | ✓ |
 | Bounce ingestion, suppression list | ✓ | ✓ | ✓ |
 | Click & open tracking | ✓ | ✓ | ✓ |
-| API keys + webhook dispatcher | ✓ | ✓ | ✓ |
+| API keys + webhooks (dispatcher & management UI) | ✓ | ✓ | ✓ |
 | Analytics dashboard (Overview, Campaigns, Audience, Engagement) | ✓ | ✓ | ✓ |
-| Webhooks management UI | — | ✓ | ✓ |
 | Deliverability — domain health + per-provider rates + spam rate | — | ✓ | ✓ |
 | Report builder — pivots, segment filters, saved reports, CSV | — | ✓ | ✓ |
 | Audit log | — | ✓ | ✓ |
 | Multi-user workspaces (members + invites) | — | — | ✓ |
 | Roles: owner / admin / developer / viewer | — | — | ✓ |
 | Admin user creation (no public registration needed) | — | — | ✓ |
-| A/B testing, segments & tags, approval workflow | — | — | roadmap |
+| Email approval workflow for broadcasts | — | — | roadmap |
 
 A future **Enterprise** tier will add SSO/SCIM, per-project ACLs, white-label tracking domain, per-seat billing and SLA support — pricing on request, starting around $149 / mo.
 
@@ -113,13 +173,13 @@ A future **Enterprise** tier will add SSO/SCIM, per-project ACLs, white-label tr
     <text x="262" y="100" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.7">empty</text>
     <path d="M 380 70 L 380 218" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.5" fill="none" marker-end="url(#lm-a)"/>
     <text x="394" y="146" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.75">valid Pro key</text>
-    <text x="394" y="162" font-size="10" fill="currentColor" fill-opacity="0.55">variant: pro_monthly · pro_annual</text>
+    <text x="394" y="162" font-size="10" fill="currentColor" fill-opacity="0.55">product: SendDock Pro</text>
     <path d="M 380 70 L 380 110 L 610 110 L 610 218" stroke="currentColor" stroke-opacity="0.7" stroke-width="1.5" fill="none" marker-end="url(#lm-a)"/>
     <text x="498" y="100" text-anchor="middle" font-size="11" font-weight="600" fill="currentColor" fill-opacity="0.75">valid Team key</text>
     <g transform="translate(60,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.4" stroke-dasharray="5 4"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor" fill-opacity="0.85">Community</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">core only</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.5">Pro · Team locked</text></g>
     <g transform="translate(290,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.95" stroke-width="1.6"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Pro tier</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">deliverability · reports · audit</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.55">Team locked</text></g>
     <g transform="translate(520,224)"><rect x="0" y="0" width="180" height="64" rx="10" fill="none" stroke="currentColor" stroke-opacity="0.95" stroke-width="1.6"/><text x="90" y="26" text-anchor="middle" font-size="13" font-weight="600" fill="currentColor">Team tier</text><text x="90" y="44" text-anchor="middle" font-size="10" font-weight="600" letter-spacing="0.06em" text-transform="uppercase" fill="currentColor" fill-opacity="0.55">members · roles · admin</text><text x="90" y="58" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.55">Pro + Team unlocked</text></g>
-    <text x="380" y="308" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">Tier classification by Lemon Squeezy variant_id · re-validated periodically · the CLOUD flag does not change gating</text>
+    <text x="380" y="308" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity="0.55">Tier classification by Lemon Squeezy product_id · re-validated hourly · the CLOUD flag does not change gating</text>
   </g>
 </svg>
 
@@ -128,9 +188,9 @@ A future **Enterprise** tier will add SSO/SCIM, per-project ACLs, white-label tr
 | none | **Community** — Pro features locked, Team features locked. |
 | valid Pro key | Pro features unlocked (Deliverability, Reports, Audit log). Team features stay locked. |
 | valid Team key | Pro and Team features unlocked. |
-| invalid / revoked | Locked after the next validation tick (24h grace from the last successful check). |
+| invalid / revoked | Locked on the next hourly validation check (up to 24h stale grace only if Lemon Squeezy is unreachable). |
 
-The validator distinguishes Pro from Team by the Lemon Squeezy `variant_id` of the license — the product/pricing variant the key was purchased against (for example `pro_monthly` vs `team_monthly`). There is no separate Team key file or env var: buying Team gives you a single key the validator recognizes as Team-tier; buying Pro gives a key that validates only the Pro features.
+The validator distinguishes Pro from Team by the Lemon Squeezy `product_id` of the license (SendDock Pro vs SendDock Team), and checks that the key belongs to SendDock's store. There is no separate Team key file or env var: buying Team gives you a single key the validator recognizes as Team-tier; buying Pro gives a key that validates only the Pro features.
 
 The `CLOUD` flag (which replaced the old `DEPLOYMENT_MODE` string — see [Environment Variables](/guide/environment)) does not change Pro gating — the license requirement applies the same way to self-hosted and cloud. What it does control is who owns configuration and registration: `CLOUD=true` opens the public sign-up endpoints used by the senddock.dev managed product and lets the environment own settings like the public URL and license key. A self-hosted instance (the default) keeps registration closed — relying on the first-boot setup screen plus the admin **Create user** flow on Team workspaces — and owns those settings from the dashboard instead. There is no public sign-up endpoint to call on a self-hosted deploy.
 
@@ -139,7 +199,7 @@ The validator only needs the license key — there is no API key, store ID or we
 If the license check fails (network outage, key revoked, etc.) SendDock keeps running with the **last successful** validation result for a grace period, then falls back to free-tier behavior. You'll see the cause on stdout: `license: …`.
 
 ::: warning Pro requires the prebuilt image
-Pro features ship only in the official prebuilt `ghcr.io/senddock/senddock` image. Building from source (Option 4 in [Installation](/self-hosting/installation)) gives you Core only — setting `SENDDOCK_LICENSE_KEY` on a source build does nothing because the Pro features aren't included.
+Pro features ship only in the official prebuilt `ghcr.io/senddock/senddock` image. Building from source (Option 4 in [Installation](/self-hosting/installation)) gives you Core only — activating a license key on a source build does not unlock Pro features because those packages aren't included.
 :::
 
 ## Ports

@@ -21,7 +21,9 @@ type WatchtowerClient struct {
 }
 
 func NewWatchtowerClient(url, token string) *WatchtowerClient {
-	if strings.TrimSpace(url) == "" {
+	url = strings.TrimSpace(url)
+	token = strings.TrimSpace(token)
+	if url == "" || token == "" {
 		return nil
 	}
 	return &WatchtowerClient{
@@ -93,7 +95,7 @@ func (w *WatchtowerClient) Ping(ctx context.Context) error {
 	defer resp.Body.Close()
 
 	switch resp.StatusCode {
-	case http.StatusMethodNotAllowed, http.StatusUnauthorized, http.StatusOK:
+	case http.StatusMethodNotAllowed, http.StatusOK:
 		w.recordResult(true, "")
 		return nil
 	default:

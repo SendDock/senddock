@@ -13,7 +13,7 @@ Two ways to start:
 
 Either way, the template lives in your project and is fully editable from there.
 
-When creating from scratch you also pick the template's **type**: an **Email** template is what you send, a **Page** template is rendered as a web page — see [Page templates](#page-templates). The type is fixed at creation.
+When creating from scratch you also pick the template's **type**: an **Email** template is what you send, an **Unsubscribe page** (**Page**) template is rendered as a web page — see [Page templates](#page-templates). The type is fixed at creation.
 
 Each template also has a **subject line**, set in the editor above the content. It's the default subject for every send and can be overridden per send, batch, broadcast or campaign via the optional `subject` field. Template variables (`{{name}}`, `{{custom.*}}`, …) are substituted in the subject just like the body, per recipient.
 
@@ -65,6 +65,8 @@ When using the visual editor, select any element to edit:
 - Size (width, height, max-width)
 - Border (radius, width, style, color)
 
+Styles applied from the Style Manager are written inline on the selected element, so they stay with the element if you drag it into a different container.
+
 ## Template Variables
 
 Use double curly braces to insert dynamic content:
@@ -75,11 +77,12 @@ Use double curly braces to insert dynamic content:
 | `{{email}}` | Subscriber's email |
 | `{{subscriber_id}}` | Subscriber's UUID |
 | `{{unsubscribe_url}}` | Per-recipient unsubscribe link, signed with HMAC |
+| `{{newsletter_name}}` | Name of the targeted [newsletter](/guide/newsletters) on newsletter broadcasts/campaigns |
 | <span v-pre>`{{custom.KEY}}`</span> | A [custom field](/guide/subscribers#custom-fields) value for that subscriber, e.g. <span v-pre>`{{custom.plan_tier}}`</span> |
 
 Plus any custom keys you pass in the `data` map of `/send`, `/send/batch` or in a campaign's `variables` field — those are substituted by the same engine using the exact same `{{your_key}}` syntax.
 
-Below the editor, a variable panel lists **every** available token as a <span v-pre>`{{variable}}`</span> pill — the ones detected in the template, the built-in system variables, and the project's custom fields — grouped and clickable to insert at the cursor. Subscriber custom fields are hidden when you're editing a **page** template, since they aren't rendered on a public unsubscribe page.
+Below the editor, a variable panel lists detected template placeholders, the core built-in system variables (`name`, `email`, `subscriber_id`, `unsubscribe_url` on email templates; `project_name`, `email`, `newsletter_name`, `confirm_button` on page templates), and the project's custom fields as clickable <span v-pre>`{{variable}}`</span> pills to insert at the cursor. Subscriber custom fields are hidden when you're editing a **page** template, since they aren't rendered on a public unsubscribe page.
 
 Variables are replaced per recipient at send time.
 
@@ -138,7 +141,7 @@ The templates list has an **All / Email / Page** filter, and page templates carr
 
 Back on the templates list, each row has two quick actions:
 
-- **Copy ID** — copies the template's UUID to your clipboard. You need it when sending through the [API](/api/sending) (the `template_id` field) or referencing the template from your own code.
+- **Copy** (next to the truncated UUID) — copies the template's full UUID to your clipboard. You need it when sending through the [API](/api/sending) (the `template_id` field) or referencing the template from your own code.
 - **Delete** — removes the template. To avoid accidents you're asked to **type the template's name** to confirm. Deleting a template does not affect emails already sent with it; it only stops you from selecting it in future sends.
 
 ## Template library
@@ -147,7 +150,7 @@ Beyond writing templates from scratch, SendDock ships with a community-maintaine
 
 ![The template library browser with categories](/screenshots/template-library.png)
 
-The library covers common email scenarios — welcome flows, monthly digests, single-story newsletters, product launches, changelogs, weekly link roundups, password resets, email verifications, and transactional receipts. Each template uses Handlebars variables (so the personalization works out of the box) and inline CSS (so it renders correctly in Outlook, Gmail and the rest).
+The library covers common email scenarios — welcome flows, monthly digests, single-story newsletters, product launches, changelogs, weekly link roundups, password resets, email verifications, and transactional receipts. Each template uses `{{variable}}` placeholders (so personalization works out of the box) and inline CSS (so it renders correctly in Outlook, Gmail and the rest).
 
 Pick one, click **Use template**, and SendDock clones the HTML into your project as a new editable template. From that point on it's yours — edit it freely; future changes to the library don't affect your copy.
 

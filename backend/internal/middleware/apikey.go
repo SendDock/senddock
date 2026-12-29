@@ -41,9 +41,17 @@ func APIKey(queries *db.Queries) func(http.Handler) http.Handler {
 				return
 			}
 
+			if pathProjectID := r.PathValue("id"); pathProjectID != "" && pathProjectID != apiKey.ProjectID.String() {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{"error": "api key does not match project"})
+				return
+			}
+
 			queries.UpdateAPIKeyLastUsed(r.Context(), apiKey.ID)
 
 			ctx := context.WithValue(r.Context(), auth.ProjectIDKey, apiKey.ProjectID.String())
+			ctx = context.WithValue(ctx, auth.APIKeyScopesKey, apiKey.Scopes)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

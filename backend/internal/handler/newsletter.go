@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/senddock/senddock/internal/response"
@@ -39,9 +40,8 @@ func (h *NewsletterHandler) verifyProjectAccess(r *http.Request) (string, string
 }
 
 func (h *NewsletterHandler) List(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 
@@ -96,6 +96,10 @@ func (h *NewsletterHandler) Update(w http.ResponseWriter, r *http.Request) {
 
 	newsletter, err := h.newsletterService.Update(r.Context(), r.PathValue("newsletterId"), projectID, req.Name, req.Description)
 	if err != nil {
+		if errors.Is(err, service.ErrNewsletterNotFound) {
+			writeJSONError(w, http.StatusNotFound, err.Error())
+			return
+		}
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -104,8 +108,18 @@ func (h *NewsletterHandler) Update(w http.ResponseWriter, r *http.Request) {
 		h.Audit.LogFromRequest(r, projectID, userID, "newsletter.updated", "newsletter", newsletter.ID.String(), map[string]any{"name": newsletter.Name})
 	}
 
+	var activeCount int64
+	if rows, listErr := h.newsletterService.List(r.Context(), projectID); listErr == nil {
+		for _, row := range rows {
+			if row.ID == newsletter.ID {
+				activeCount = row.ActiveCount
+				break
+			}
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response.FromNewsletter(newsletter, 0))
+	json.NewEncoder(w).Encode(response.FromNewsletter(newsletter, activeCount))
 }
 
 func (h *NewsletterHandler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -128,9 +142,8 @@ func (h *NewsletterHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *NewsletterHandler) ListForSubscriber(w http.ResponseWriter, r *http.Request) {
-	projectID, _, err := h.verifyProjectAccess(r)
-	if err != nil {
-		writeJSONError(w, http.StatusNotFound, "project not found")
+	projectID, ok := requireReadScope(w, r, h.projectService, service.ScopeSubscribersRead)
+	if !ok {
 		return
 	}
 

@@ -2,6 +2,7 @@
 import { ref, onMounted, onBeforeUnmount, nextTick, computed } from 'vue'
 import { api } from '@/api/client'
 import { useToastStore } from '@/stores/toast'
+import { useAppStore } from '@/stores/app'
 import { useFieldStore } from '@/stores/fields'
 import type { Project } from '@/stores/projects'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -33,6 +34,7 @@ interface Template {
 
 const props = defineProps<{ project: Project }>()
 const toast = useToastStore()
+const appStore = useAppStore()
 const fieldStore = useFieldStore()
 
 const customVariables = computed(() => fieldStore.fields(props.project.id))
@@ -112,7 +114,7 @@ async function handleCreate() {
     try {
         const tmpl = await api<Template>(`/projects/${props.project.id}/templates`, {
             method: 'POST',
-            body: { name: newName.value, subject: '', html_body: '', text_body: '', type: newType.value },
+            body: { name: newName.value, subject: '', html_body: '', type: newType.value },
         })
         showCreateModal.value = false
         newName.value = ''
@@ -165,20 +167,6 @@ function confirmDiscard() {
     fetchTemplates()
 }
 
-function htmlToText(html: string): string {
-    return html
-        .replace(/<style[\s\S]*?<\/style>/gi, '')
-        .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/li)[^>]*>/gi, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&nbsp;/gi, ' ')
-        .replace(/&amp;/gi, '&')
-        .replace(/&lt;/gi, '<')
-        .replace(/&gt;/gi, '>')
-        .replace(/[ \t]+/g, ' ')
-        .replace(/\n[ \t]*\n+/g, '\n')
-        .trim()
-}
-
 function onBeforeUnload(e: BeforeUnloadEvent) {
     if (isDirty.value) {
         e.preventDefault()
@@ -211,7 +199,6 @@ async function handleSave() {
                 name: editName.value,
                 subject: editSubject.value,
                 html_body: htmlBody,
-                text_body: htmlToText(editHtml.value),
             },
         })
         editHtml.value = htmlBody
@@ -409,7 +396,7 @@ onBeforeUnmount(() => {
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
-                    <AppButton size="md" variant="secondary" @click="showLibraryModal = true">
+                    <AppButton v-if="appStore.templateLibraryEnabled" size="md" variant="secondary" @click="showLibraryModal = true">
                         ★ Browse library
                     </AppButton>
                     <AppButton size="md" @click="showCreateModal = true">+ New Template</AppButton>
@@ -420,18 +407,18 @@ onBeforeUnmount(() => {
 
             <div v-else-if="visibleTemplates.length > 0" class="space-y-2">
                 <div v-for="tmpl in visibleTemplates" :key="tmpl.id"
-                    class="bg-zinc-900 border border-zinc-800 rounded-lg p-4 flex items-center justify-between hover:border-zinc-700 transition cursor-pointer"
+                    class="bg-zinc-900 border border-zinc-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3 hover:border-zinc-700 transition cursor-pointer"
                     @click="openEditor(tmpl)">
-                    <div>
-                        <p class="text-white font-medium">
+                    <div class="min-w-0">
+                        <p class="text-white font-medium break-words">
                             {{ tmpl.name }}
                             <span v-if="tmpl.type === 'page'" class="ml-2 align-middle text-[10px] font-semibold uppercase tracking-wide bg-zinc-850 border border-zinc-700 text-zinc-300 rounded px-1.5 py-0.5">Page</span>
                         </p>
-                        <p class="text-sm text-zinc-400 mt-1">
+                        <p class="text-sm text-zinc-400 mt-1 break-words">
                             {{ tmpl.subject || 'No subject set' }}
                         </p>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex flex-wrap items-center gap-3">
                         <AppCopyId :value="tmpl.id" />
                         <span class="text-xs text-zinc-400">{{ new Date(tmpl.updated_at).toLocaleDateString() }}</span>
                         <button @click.stop="openDeleteModal(tmpl)"

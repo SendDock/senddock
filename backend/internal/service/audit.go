@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -22,14 +23,15 @@ func NewAuditService(queries *db.Queries) *AuditService {
 }
 
 type AuditEntry struct {
-	ProjectID  uuid.NullUUID
-	UserID     uuid.NullUUID
-	Action     string
-	TargetType string
-	TargetID   string
-	Metadata   map[string]any
-	IPAddress  string
-	UserAgent  string
+	ProjectID   uuid.NullUUID
+	WorkspaceID uuid.NullUUID
+	UserID      uuid.NullUUID
+	Action      string
+	TargetType  string
+	TargetID    string
+	Metadata    map[string]any
+	IPAddress   string
+	UserAgent   string
 }
 
 func (s *AuditService) Log(ctx context.Context, entry AuditEntry) {
@@ -42,30 +44,43 @@ func (s *AuditService) Log(ctx context.Context, entry AuditEntry) {
 			meta = encoded
 		}
 	}
-	_, _ = s.queries.CreateAuditEntry(ctx, db.CreateAuditEntryParams{
-		ProjectID:  entry.ProjectID,
-		UserID:     entry.UserID,
-		Action:     entry.Action,
-		TargetType: nullIfEmpty(entry.TargetType),
-		TargetID:   nullIfEmpty(entry.TargetID),
-		Metadata:   meta,
-		IpAddress:  parseInet(entry.IPAddress),
-		UserAgent:  nullIfEmpty(entry.UserAgent),
-	})
+	if _, err := s.queries.CreateAuditEntry(ctx, db.CreateAuditEntryParams{
+		ProjectID:   entry.ProjectID,
+		WorkspaceID: entry.WorkspaceID,
+		UserID:      entry.UserID,
+		Action:      entry.Action,
+		TargetType:  nullIfEmpty(entry.TargetType),
+		TargetID:    nullIfEmpty(entry.TargetID),
+		Metadata:    meta,
+		IpAddress:   parseInet(entry.IPAddress),
+		UserAgent:   nullIfEmpty(entry.UserAgent),
+	}); err != nil {
+		slog.Error("failed to write audit entry", "action", entry.Action, "user_id", entry.UserID.UUID, "error", err)
+	}
 }
 
 func (s *AuditService) LogFromRequest(r *http.Request, projectID, userID, action, targetType, targetID string, metadata map[string]any) {
+	s.logFromRequest(r, projectID, "", userID, action, targetType, targetID, metadata)
+}
+
+func (s *AuditService) LogWorkspaceFromRequest(r *http.Request, workspaceID, userID, action, targetType, targetID string, metadata map[string]any) {
+	s.logFromRequest(r, "", workspaceID, userID, action, targetType, targetID, metadata)
+}
+
+func (s *AuditService) logFromRequest(r *http.Request, projectID, workspaceID, userID, action, targetType, targetID string, metadata map[string]any) {
 	pid, _ := uuid.Parse(projectID)
+	wid, _ := uuid.Parse(workspaceID)
 	uid, _ := uuid.Parse(userID)
 	s.Log(r.Context(), AuditEntry{
-		ProjectID:  uuid.NullUUID{UUID: pid, Valid: pid != uuid.Nil},
-		UserID:     uuid.NullUUID{UUID: uid, Valid: uid != uuid.Nil},
-		Action:     action,
-		TargetType: targetType,
-		TargetID:   targetID,
-		Metadata:   metadata,
-		IPAddress:  clientIP(r),
-		UserAgent:  r.UserAgent(),
+		ProjectID:   uuid.NullUUID{UUID: pid, Valid: pid != uuid.Nil},
+		WorkspaceID: uuid.NullUUID{UUID: wid, Valid: wid != uuid.Nil},
+		UserID:      uuid.NullUUID{UUID: uid, Valid: uid != uuid.Nil},
+		Action:      action,
+		TargetType:  targetType,
+		TargetID:    targetID,
+		Metadata:    metadata,
+		IPAddress:   clientIP(r),
+		UserAgent:   r.UserAgent(),
 	})
 }
 

@@ -28,7 +28,7 @@ Assign subscribers from **Project → Subscribers**: the edit modal has a checkb
 
 ## Sending to a newsletter
 
-In the broadcast composer (**Overview → Send Email**), pick a newsletter in the **audience** selector. Recipients are the active subscribers opted in to that newsletter. A send targets either a newsletter or a [segment](/guide/segments), not both. [Campaigns](/guide/campaigns) can also be tied to a newsletter.
+In the broadcast composer (**Overview → Send Email → Send to: All subscribers**), pick a newsletter in the **Newsletter** dropdown. Recipients are the active subscribers opted in to that newsletter. A send targets either a newsletter or a [segment](/guide/segments), not both. [Campaigns](/guide/campaigns) can also be tied to a newsletter.
 
 ## Per-newsletter unsubscribe
 

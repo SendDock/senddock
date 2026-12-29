@@ -2,9 +2,9 @@
 
 Manage the per-project suppression list — addresses that `/send`, `/send/batch` and `/broadcast` will skip. See the [Suppressions guide](../guide/suppressions) for the conceptual model and how the list interacts with bounces and unsubscribes.
 
-**Cookie auth only.** Suppression management requires the `suppressions.write` capability that an API key (project-scoped, identity-less) does not carry. Use the dashboard, or call from your own UI built on the same login flow.
+Accepts both cookie auth (`suppressions.write` capability for mutations) and scoped API keys (`suppressions:read` for listing, `suppressions:write` for adding or removing entries).
 
-The cURL examples below use `-b cookies.txt` to indicate the cookie jar from a prior `POST /api/v1/auth/login`.
+The cURL examples below use `-b cookies.txt` (or replace with `-H "Authorization: Bearer sk_..."` using a scoped key).
 
 ## List suppressions
 
@@ -26,8 +26,8 @@ GET /api/v1/projects/{id}/suppressions
 {
   "suppressions": [
     {
-      "id": "01H...",
-      "project_id": "01H...",
+      "id": "550e8400-e29b-41d4-a716-446655440000",
+      "project_id": "660e8400-e29b-41d4-a716-446655440001",
       "email": "user@example.com",
       "reason": "bounce",
       "source": "webhook ingest: 550 5.1.1 mailbox unavailable",
@@ -80,11 +80,11 @@ Add one or more addresses to the list. Already-suppressed entries are silently d
 { "added": 2, "skipped": 0 }
 ```
 
-`skipped` includes both rejected rows (no `@`, empty after trim) and entries that were already on the list.
+`skipped` counts rows rejected as invalid (empty after trim or missing `@`) or that failed to write; already-suppressed addresses are upserted (refreshing `last_seen_at`) and counted in `added`.
 
 ### Capability
 
-Requires the `suppressions.write` capability. Of the workspace roles — `owner`, `admin`, `developer`, `viewer` — only `owner` and `admin` carry it; `developer` and `viewer` get `403`. API keys cannot call it at all (see the cookie-auth note at the top).
+Requires the `suppressions.write` capability (`owner` and `admin` roles; `developer` and `viewer` get `403`) or a scoped API key holding `suppressions:write`.
 
 ### Example
 
@@ -114,7 +114,7 @@ Requires `suppressions.write`.
 ### Example
 
 ```bash
-curl -X DELETE "$YOUR_BASE_URL/api/v1/projects/$YOUR_PROJECT_ID/suppressions/01H..." \
+curl -X DELETE "$YOUR_BASE_URL/api/v1/projects/$YOUR_PROJECT_ID/suppressions/550e8400-e29b-41d4-a716-446655440000" \
   -b cookies.txt
 ```
 
@@ -122,11 +122,11 @@ curl -X DELETE "$YOUR_BASE_URL/api/v1/projects/$YOUR_PROJECT_ID/suppressions/01H
 
 | Status | Cause |
 |---|---|
-| `400` | `emails` array is empty / missing, invalid project id, invalid suppression id. |
-| `401` | Missing or invalid session cookie — these routes are cookie-only, so an API key never authenticates them. |
-| `403` | The role doesn't have `suppressions.write`. |
-| `404` | Project not found, or suppression id not part of this project. |
+| `400` | `emails` array is empty / missing, or invalid `suppressionId` UUID. |
+| `401` | Missing or invalid session cookie or API key. |
+| `403` | The role lacks `suppressions.write`, the API key belongs to another project, or the API key lacks `suppressions:read` / `suppressions:write`. |
+| `404` | Project not found (including a malformed project UUID under cookie auth). `DELETE` is idempotent and returns `204` if `suppressionId` does not exist. |
 
 ## Audit
 
-`POST` and `DELETE` are recorded in the [Pro audit log](./audit-log) with the `suppression.add` and `suppression.delete` actions respectively. The metadata for `add` includes `{ "added": N, "reason": "..." }`.
+`POST` and `DELETE` are recorded in the [Pro audit log](./audit-log) with the `suppression.add` and `suppression.delete` actions respectively. The metadata for `add` includes `{ "added": N, "reason": "..." }` (plus `"source"` when supplied).

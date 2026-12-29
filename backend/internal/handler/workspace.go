@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/response"
 	"github.com/senddock/senddock/internal/service"
 	"github.com/senddock/senddock/pkg/auth"
@@ -12,9 +13,11 @@ import (
 )
 
 type WorkspaceHandler struct {
-	svc            *service.WorkspaceService
-	projectService *service.ProjectService
-	Audit          *service.AuditService
+	svc                  *service.WorkspaceService
+	projectService       *service.ProjectService
+	Queries              *db.Queries
+	RequireOwnerToCreate bool
+	Audit                *service.AuditService
 }
 
 func NewWorkspaceHandler(svc *service.WorkspaceService, projectService *service.ProjectService) *WorkspaceHandler {
@@ -63,6 +66,10 @@ func (h *WorkspaceHandler) Create(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if h.RequireOwnerToCreate && h.Queries != nil && !IsWorkspaceOwner(r.Context(), h.Queries, userID) {
+		writeJSONError(w, http.StatusForbidden, "only a workspace owner can create new workspaces")
+		return
+	}
 
 	var req createWorkspaceRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -72,12 +79,18 @@ func (h *WorkspaceHandler) Create(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := h.svc.Create(r.Context(), uid, req.Name)
 	if err != nil {
-		writeJSONError(w, http.StatusBadRequest, err.Error())
+		status := http.StatusBadRequest
+		if errors.Is(err, service.ErrQuotaExceeded) {
+			status = http.StatusPaymentRequired
+		} else if errors.Is(err, service.ErrWorkspaceForbidden) {
+			status = http.StatusForbidden
+		}
+		writeJSONError(w, status, err.Error())
 		return
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.create", "workspace", ws.ID.String(), map[string]any{"name": ws.Name})
+		h.Audit.LogWorkspaceFromRequest(r, ws.ID.String(), userID, "workspace.create", "workspace", ws.ID.String(), map[string]any{"name": ws.Name})
 	}
 
 	writeJSON(w, http.StatusCreated, workspaceResponse{
@@ -117,7 +130,7 @@ func (h *WorkspaceHandler) Rename(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.rename", "workspace", ws.ID.String(), map[string]any{"name": ws.Name})
+		h.Audit.LogWorkspaceFromRequest(r, ws.ID.String(), userID, "workspace.rename", "workspace", ws.ID.String(), map[string]any{"name": ws.Name})
 	}
 
 	writeJSON(w, http.StatusOK, workspaceResponse{
@@ -145,19 +158,24 @@ func (h *WorkspaceHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.delete", "workspace", wid.String(), nil)
+		h.Audit.LogWorkspaceFromRequest(r, wid.String(), userID, "workspace.delete", "workspace", wid.String(), nil)
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *WorkspaceHandler) ListProjects(w http.ResponseWriter, r *http.Request) {
-	userID, _, ok := requireUser(w, r)
+	userID, uid, ok := requireUser(w, r)
 	if !ok {
 		return
 	}
 	wid, ok := requireUUID(w, r, "id", "invalid workspace id")
 	if !ok {
+		return
+	}
+
+	if _, err := h.svc.Get(r.Context(), wid, uid); err != nil {
+		writeWorkspaceServiceError(w, err)
 		return
 	}
 
@@ -215,7 +233,7 @@ func (h *WorkspaceHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.member_added", "workspace", wid.String(), map[string]any{"member_id": member.UserID.String(), "role": member.Role})
+		h.Audit.LogWorkspaceFromRequest(r, wid.String(), userID, "workspace.member_added", "workspace", wid.String(), map[string]any{"member_id": member.UserID.String(), "role": member.Role})
 	}
 
 	writeJSON(w, http.StatusCreated, member)
@@ -251,7 +269,7 @@ func (h *WorkspaceHandler) CreateUser(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.user_created", "workspace", wid.String(), map[string]any{"member_id": created.UserID.String(), "email": created.Email, "role": created.Role})
+		h.Audit.LogWorkspaceFromRequest(r, wid.String(), userID, "workspace.user_created", "workspace", wid.String(), map[string]any{"member_id": created.UserID.String(), "email": created.Email, "role": created.Role})
 	}
 
 	writeJSON(w, http.StatusCreated, created)
@@ -287,7 +305,7 @@ func (h *WorkspaceHandler) UpdateMember(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.member_role_changed", "workspace", wid.String(), map[string]any{"member_id": target.String(), "role": req.Role})
+		h.Audit.LogWorkspaceFromRequest(r, wid.String(), userID, "workspace.member_role_changed", "workspace", wid.String(), map[string]any{"member_id": target.String(), "role": req.Role})
 	}
 
 	w.WriteHeader(http.StatusNoContent)
@@ -313,14 +331,17 @@ func (h *WorkspaceHandler) RemoveMember(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if h.Audit != nil {
-		h.Audit.LogFromRequest(r, "", userID, "workspace.member_removed", "workspace", wid.String(), map[string]any{"member_id": target.String()})
+		h.Audit.LogWorkspaceFromRequest(r, wid.String(), userID, "workspace.member_removed", "workspace", wid.String(), map[string]any{"member_id": target.String()})
 	}
 
 	w.WriteHeader(http.StatusNoContent)
 }
 
 func writeWorkspaceServiceError(w http.ResponseWriter, err error) {
+	var valErr service.ValidationError
 	switch {
+	case errors.As(err, &valErr):
+		writeJSONError(w, http.StatusBadRequest, valErr.Error())
 	case errors.Is(err, service.ErrWorkspaceNotFound):
 		writeJSONError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, service.ErrWorkspaceForbidden):
@@ -333,6 +354,10 @@ func writeWorkspaceServiceError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, service.ErrUserNotFound):
 		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrMemberNotFound):
+		writeJSONError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, service.ErrWorkspaceNameRequired):
+		writeJSONError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrInvalidRole):
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, service.ErrEmailTaken):
@@ -366,4 +391,3 @@ func requireUUID(w http.ResponseWriter, r *http.Request, name, msg string) (uuid
 	}
 	return id, true
 }
-

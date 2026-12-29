@@ -21,19 +21,21 @@ type ApiKey struct {
 	KeyPrefix  string
 	LastUsedAt sql.NullTime
 	CreatedAt  time.Time
+	Scopes     []string
 }
 
 type AuditLog struct {
-	ID         uuid.UUID
-	ProjectID  uuid.NullUUID
-	UserID     uuid.NullUUID
-	Action     string
-	TargetType sql.NullString
-	TargetID   sql.NullString
-	Metadata   json.RawMessage
-	IpAddress  pqtype.Inet
-	UserAgent  sql.NullString
-	CreatedAt  time.Time
+	ID          uuid.UUID
+	ProjectID   uuid.NullUUID
+	UserID      uuid.NullUUID
+	Action      string
+	TargetType  sql.NullString
+	TargetID    sql.NullString
+	Metadata    json.RawMessage
+	IpAddress   pqtype.Inet
+	UserAgent   sql.NullString
+	CreatedAt   time.Time
+	WorkspaceID uuid.NullUUID
 }
 
 type Broadcast struct {
@@ -119,6 +121,7 @@ type InstanceSetting struct {
 	SessionIdleTimeoutMinutes int32
 	UpdatedAt                 time.Time
 	LicenseKeyEncrypted       string
+	AllowPrivateDestinations  bool
 }
 
 type Newsletter struct {

@@ -5,9 +5,7 @@ RUN npm ci
 COPY frontend/ .
 RUN npm run build
 
-FROM golang:1.25-alpine AS backend
-# Version stamped into the binary so /version reports the released tag.
-# Injected from the release tag in CI; defaults to "dev" for local builds.
+FROM golang:1.27-alpine AS backend
 ARG VERSION=dev
 RUN apk add --no-cache git
 WORKDIR /app/backend
@@ -18,12 +16,19 @@ COPY --from=frontend /app/frontend/dist ../frontend/dist
 RUN CGO_ENABLED=0 go build \
     -ldflags="-X github.com/senddock/senddock/internal/version.Version=${VERSION}" \
     -o /senddock cmd/server/main.go
-RUN go install github.com/pressly/goose/v3/cmd/goose@v3.24.1
+RUN CGO_ENABLED=0 go build \
+    -ldflags="-X github.com/senddock/senddock/internal/version.Version=${VERSION}" \
+    -o /senddock-cli ./cmd/senddock-cli
+RUN CGO_ENABLED=0 go install \
+    -tags "no_clickhouse no_libsql no_mssql no_mysql no_sqlite3 no_vertica no_ydb" \
+    -ldflags="-s -w" \
+    github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
-FROM alpine:3.20
-RUN apk add --no-cache ca-certificates
+FROM alpine:3.24
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates wget
 WORKDIR /app
 COPY --from=backend /senddock .
+COPY --from=backend /senddock-cli /usr/local/bin/senddock-cli
 COPY --from=backend /go/bin/goose /usr/local/bin/goose
 COPY --from=backend /app/frontend/dist ./frontend/dist
 COPY backend/migrations ./migrations
@@ -31,4 +36,6 @@ COPY entrypoint.sh .
 RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 ENV FRONTEND_DIST_PATH=./frontend/dist
 EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=5 \
+    CMD wget -qO- http://localhost:8080/health || exit 1
 CMD ["./entrypoint.sh"]

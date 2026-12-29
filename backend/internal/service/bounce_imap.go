@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"regexp"
@@ -13,6 +14,7 @@ import (
 	"github.com/senddock/senddock/internal/db"
 	"github.com/senddock/senddock/internal/leader"
 	"github.com/senddock/senddock/internal/metrics"
+	"github.com/senddock/senddock/internal/netguard"
 	"github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
 )
@@ -22,7 +24,9 @@ type BounceIMAPPoller struct {
 	db           *sql.DB
 	suppressions *SuppressionService
 	encSecret    string
+	keyring      *Keyring
 	interval     time.Duration
+	guard        *netguard.Policy
 }
 
 func NewBounceIMAPPoller(queries *db.Queries, conn *sql.DB, suppressions *SuppressionService, encSecret string) *BounceIMAPPoller {
@@ -33,6 +37,14 @@ func NewBounceIMAPPoller(queries *db.Queries, conn *sql.DB, suppressions *Suppre
 		encSecret:    encSecret,
 		interval:     5 * time.Minute,
 	}
+}
+
+func (p *BounceIMAPPoller) SetGuard(guard *netguard.Policy) {
+	p.guard = guard
+}
+
+func (p *BounceIMAPPoller) SetKeyring(kr *Keyring) {
+	p.keyring = kr
 }
 
 func (p *BounceIMAPPoller) Start(ctx context.Context) {
@@ -87,7 +99,18 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 	}
 	user := project.BounceImapUser.String
 	pass := project.BounceImapPasswordEncrypted.String
-	if dec, err := Decrypt(pass, p.encSecret); err == nil {
+	if p.keyring != nil {
+		if dec, needsReencrypt, err := p.keyring.DecryptWithStatus(pass); err == nil {
+			pass = dec
+			if needsReencrypt && p.db != nil {
+				if sealed, encErr := p.keyring.Encrypt(dec); encErr == nil {
+					if _, updErr := p.db.ExecContext(ctx, `UPDATE projects SET bounce_imap_password_encrypted = $1 WHERE id = $2`, sealed, project.ID); updErr != nil {
+						slog.Warn("bounce imap poller: lazy password re-encryption failed", "project_id", project.ID, "error", updErr)
+					}
+				}
+			}
+		}
+	} else if dec, err := Decrypt(pass, p.encSecret); err == nil {
 		pass = dec
 	}
 	folder := project.BounceImapFolder
@@ -96,9 +119,30 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 	}
 
 	addr := fmt.Sprintf("%s:%d", host, port)
-	client, err := imapclient.DialTLS(addr, &imapclient.Options{TLSConfig: &tls.Config{ServerName: host}})
-	if err != nil {
-		return fmt.Errorf("dial: %w", err)
+	var client *imapclient.Client
+	var err error
+	if p.guard != nil {
+		rawConn, dialErr := p.guard.DialContext(ctx, "tcp", addr, 15*time.Second)
+		if dialErr != nil {
+			if errors.Is(dialErr, netguard.ErrPrivateDestination) || errors.Is(dialErr, netguard.ErrInvalidDestination) {
+				slog.Warn("bounce imap poller: connection blocked", "project_id", project.ID, "host", host, "error", dialErr)
+			}
+			return fmt.Errorf("dial: %w", dialErr)
+		}
+		tlsConn := tls.Client(rawConn, &tls.Config{ServerName: host})
+		handshakeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		err = tlsConn.HandshakeContext(handshakeCtx)
+		cancel()
+		if err != nil {
+			rawConn.Close()
+			return fmt.Errorf("dial: %w", err)
+		}
+		client = imapclient.New(tlsConn, nil)
+	} else {
+		client, err = imapclient.DialTLS(addr, &imapclient.Options{TLSConfig: &tls.Config{ServerName: host}})
+		if err != nil {
+			return fmt.Errorf("dial: %w", err)
+		}
 	}
 	defer client.Close()
 
@@ -131,7 +175,23 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 		return fmt.Errorf("fetch: %w", err)
 	}
 
+	seenSet, processed := p.processFetchedMessages(ctx, project, msgs)
+	if processed > 0 {
+		slog.Info("bounce imap poller processed project",
+			"project_id", project.ID,
+			"messages_with_suppressions", processed,
+			"messages_total", len(uids))
+		storeFlags := imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
+		if err := client.Store(seenSet, &storeFlags, nil).Close(); err != nil {
+			return fmt.Errorf("store seen: %w", err)
+		}
+	}
+	return nil
+}
+
+func (p *BounceIMAPPoller) processFetchedMessages(ctx context.Context, project db.Project, msgs []*imapclient.FetchMessageBuffer) (imap.SeqSet, int) {
 	processed := 0
+	seenSet := imap.SeqSet{}
 	for _, msg := range msgs {
 		body := msg.FindBodySection(&imap.FetchItemBodySection{})
 		if len(body) == 0 {
@@ -151,28 +211,17 @@ func (p *BounceIMAPPoller) pollProject(ctx context.Context, project db.Project) 
 		}
 		if len(emails) > 0 {
 			processed++
+			seenSet.AddNum(msg.SeqNum)
 		}
 	}
-
-	if processed > 0 {
-		slog.Info("bounce imap poller processed project",
-			"project_id", project.ID,
-			"messages_with_suppressions", processed,
-			"messages_total", len(uids))
-	}
-
-	storeFlags := imap.StoreFlags{Op: imap.StoreFlagsAdd, Silent: true, Flags: []imap.Flag{imap.FlagSeen}}
-	if err := client.Store(seqSet, &storeFlags, nil).Close(); err != nil {
-		return fmt.Errorf("store seen: %w", err)
-	}
-	return nil
+	return seenSet, processed
 }
 
 var (
 	dsnRecipientRE = regexp.MustCompile(`(?im)^Final-Recipient:\s*[^;]+;\s*([^\s<>]+@[^\s<>]+)`)
 	angleEmailRE   = regexp.MustCompile(`<([^@<>\s]+@[^@<>\s]+)>`)
 	bareEmailRE    = regexp.MustCompile(`[\w._%+-]+@[\w.-]+\.[A-Za-z]{2,}`)
-	hardBounceLine = regexp.MustCompile(`(?i)\b(550|551|553|554|521)\b`)
+	hardBounceLine = regexp.MustCompile(`(?i)\b5\d\d\b`)
 )
 
 func extractBounceRecipients(raw string) []string {

@@ -1,6 +1,6 @@
 # Webhooks API
 
-Manage webhook endpoints and inspect their delivery history. Cookie auth required. Part of the free Core — no license needed.
+Manage webhook endpoints and inspect their delivery history. Accepts both cookie auth (`webhooks.write` for mutations) and scoped API keys (`webhooks:read` for reads/deliveries, `webhooks:write` for mutations). Part of the free Core — no license needed.
 
 For payload format, signature verification, retry policy and event reference, see the [Webhooks guide](/guide/webhooks).
 
@@ -168,9 +168,10 @@ The `attempts` counter increments on every retry; combined with the [retry sched
 
 | Code | When |
 |---|---|
-| `400` | Body fails validation — invalid URL, unknown event type, missing required field. |
-| `403` | Authenticated user does not own this project, or the role lacks `webhooks.write`. |
-| `404` | Project or webhook not found. |
+| `400` | Body fails validation — invalid URL, unknown event type, missing required field, disallowed port, or destination blocked by the SSRF guard. |
+| `401` | Missing or invalid session cookie or API key. |
+| `403` | Workspace role lacks `webhooks.write`, API key belongs to another project, or API key lacks `webhooks:read` / `webhooks:write`. |
+| `404` | Project not found (or cookie caller is not a member of the project's workspace), or webhook not found on `GET`/`PATCH`/`GET .../deliveries`. (`DELETE` is idempotent and returns `204` if the webhook does not exist.) |
 | `500` | Server error. |
 
 All errors share the shape `{"error": "human-readable message"}`.
