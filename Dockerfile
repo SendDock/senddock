@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 go install \
     -ldflags="-s -w" \
     github.com/pressly/goose/v3/cmd/goose@v3.30.2
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk upgrade --no-cache && apk add --no-cache ca-certificates wget
 WORKDIR /app
 COPY --from=backend /senddock .
